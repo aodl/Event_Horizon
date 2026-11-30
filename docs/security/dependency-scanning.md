@@ -37,14 +37,36 @@ and the [failed workflow run](https://github.com/aodl/Event_Horizon/actions/runs
 `form_urlencoded` ^1.2.3. Cargo updated the two associated checksums.
 
 Both `event-horizon-pocketic` and `event-horizon-cadence-calibration` reach
-`url` via `pocket-ic` 15.0.0 and `reqwest` 0.12.28. The locked
-`wasm32-unknown-unknown` normal and build dependency graphs for both production
-canisters contain neither updated crate.
+`url` via `pocket-ic` 15.0.0 and `reqwest` 0.12.28. Reqwest also reaches
+`form_urlencoded` through `serde_urlencoded` 0.7.1. The locked
+`wasm32-unknown-unknown` normal and build dependency trees match before and
+after the update for both production canisters and exclude both updated crates.
+
+### Validation
 
 The standard security gate passed. Cargo audit reported the four existing
 unmaintained-crate warnings. Cargo deny passed its advisory, license, ban, and
 source checks. npm audit reported zero vulnerabilities, and OSV Scanner found
 no issues after applying the four existing maintenance-only filters.
+
+The full `test_all` run passed 153 locked Rust workspace tests, 168 frontend
+tests, and all 146 PocketIC scenarios with zero failures. Formatting, strict
+locked workspace Clippy, repository static checks, canonical context checks,
+and source-manifest verification passed.
+
+`./tools/scripts/docker-build` built the clean, manifested revision
+`c9695ba8091dbbda43e09e1c1e74d274a9df2554`. Both export audits and the
+artifact manifest passed. The Wasms matched the prior canonical release
+byte-for-byte.
+
+| Canonical artifact | SHA-256 |
+| --- | --- |
+| `event_horizon.wasm` | `b861ad08971a2539eb244a8d22a93ae2d527fcefe2c192f88bea6c00f715e9ec` |
+| `event_horizon_frontend.wasm` | `9314cd6707c18bd6ae506ba5fb964049ba36667aa5c2ef842904c76fa75be1d8` |
+
+The dependency-fix push passed
+[Dependency Security](https://github.com/aodl/Event_Horizon/actions/runs/46493120117)
+and [Behavioral Tests](https://github.com/aodl/Event_Horizon/actions/runs/46493120435).
 
 ## Retired block-buffer applicability resolution
 
