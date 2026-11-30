@@ -25,6 +25,27 @@ re-reviewed when dependency paths change.
 
 The gate scans both locked Rust and npm dependency sets. It does not build or deploy canisters, mutate mainnet state, or replace the separate behavioural and reproducibility gates.
 
+## RUSTSEC-2026-0592 resolution
+
+The Dependency Security run for `5183bcfa0da4698f42ec4494d44da6e6fcf7568f`
+failed on `url` 2.5.8. The advisory lists 2.5.9 as the first patched release.
+See the [RustSec advisory](https://rustsec.org/advisories/RUSTSEC-2026-0592.html)
+and the [failed workflow run](https://github.com/aodl/Event_Horizon/actions/runs/45694511763).
+
+`cargo update -p url --precise 2.5.9` updated `url` from 2.5.8 to 2.5.9 and
+`form_urlencoded` from 1.2.2 to 1.2.3. The patched `url` requires
+`form_urlencoded` ^1.2.3. Cargo updated the two associated checksums.
+
+Both `event-horizon-pocketic` and `event-horizon-cadence-calibration` reach
+`url` via `pocket-ic` 15.0.0 and `reqwest` 0.12.28. The locked
+`wasm32-unknown-unknown` normal and build dependency graphs for both production
+canisters contain neither updated crate.
+
+The standard security gate passed. Cargo audit reported the four existing
+unmaintained-crate warnings. Cargo deny passed its advisory, license, ban, and
+source checks. npm audit reported zero vulnerabilities, and OSV Scanner found
+no issues after applying the four existing maintenance-only filters.
+
 ## Retired block-buffer applicability resolution
 
 On 2026-10-30 GitHub merged
