@@ -182,7 +182,8 @@ backend_did=(root/'canisters/event-horizon/event_horizon.did').read_text()
 assert 'get_pricing : () -> (Pricing) query;' in backend_did
 assert 'get_instance : () -> (InstanceInfo) query;' in backend_did
 assert 'account_icp : nat64; range_icp : nat64; global_icp : nat64' in backend_did
-assert backend_did.count(' query;') == 3
+assert backend_did.count(' query;') == 6
+assert all(f'{method} :' in backend_did for method in ('get_latency_summary', 'get_latency_history', 'get_demo_result'))
 assert backend_did.count(' -> ();') == 1
 subscriber_did=(root/'candid/subscriber.did').read_text()
 assert 'target : PokeTarget' in subscriber_did and 'max_amount : nat' in subscriber_did
@@ -270,8 +271,8 @@ assert 'path: ".well-known/ic-domains".to_string()' in frontend
 assert 'content_type: Some("text/plain; charset=utf-8".to_string())' in frontend
 assert 'path: "og/event-horizon-preview-v1.jpg".to_string()' in frontend
 assert 'content_type: Some("image/jpeg".to_string())' in frontend
-assert 'styles.css?v=10' in frontend_index
-assert 'app.bundle.js?v=3' in frontend_index
+assert 'styles.css?v=11' in frontend_index
+assert 'app.bundle.js?v=4' in frontend_index
 assert 'id="ledger-count"' in frontend_index
 assert 'id="ledger-rate"' in frontend_index
 assert 'id="ledger-rate-description"' in frontend_index

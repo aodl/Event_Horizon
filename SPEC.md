@@ -21,7 +21,7 @@ operating costs. Neither yield nor uninterrupted service is guaranteed.
 
 The Event Horizon backend:
 
-- has exactly three production application queries, `get_instance`, `get_pricing`, and the bounded local-state-only `preview_subscription`, and one authenticated wake update, `poke`, with no administrative interface;
+- has six production application queries for configuration, pricing, declaration preview and native timing evidence, and one authenticated wake update, `poke`, with no administrative interface;
 - is intended to be observed in production while controlled, then made immutable by setting its controller list to empty;
 - uses native public canister status and public canister logs for operational observability;
 - is independently funded and operational after subscriptions have been admitted.
@@ -448,7 +448,7 @@ Admission and observed activity have separate prospective durable cursors. Fresh
 
 Global subscriptions match every processed block. Specific targets match only incoming `1xfer`, `2xfer`, or backward-compatible `tx.op = "xfer"` transfers to their resolved watched accounts. Thresholds are observed-token units; subscription prices and endowments are ICP.
 
-The production backend exposes the read-only `get_instance`, `get_pricing`, and `preview_subscription` queries and the synchronous `poke : () -> ();` update. The release audit rejects every other application method. Canonical instances accept `allowed_poke_callers : opt vec principal` at installation and an optional replacement list at upgrade. Argument-free upgrades and a null replacement preserve the list. An explicit empty vector disables worker wakes. Generic instances use their immutable notifier and accept only an empty or absent worker list. There is no policy setter.
+The production backend exposes the six read-only queries listed in [Production surface](docs/architecture/production-surface.md) and the synchronous `poke : () -> ();` update. The release audit rejects every other application method. Canonical instances accept `allowed_poke_callers : opt vec principal` at installation and an optional replacement list at upgrade. Argument-free upgrades and a null replacement preserve the list. An explicit empty vector disables worker wakes. Generic instances use their immutable notifier and accept only an empty or absent worker list. There is no policy setter.
 
 Before controller removal:
 
@@ -661,3 +661,62 @@ any current selection. No backend method, stable state or production protocol
 change is involved.
 
 Page-local decoded watcher lists may be reused for repeated destination accounts to bound repeated stable decoding costs. The shared ICP reader invalidates the affected account cache immediately when staging an admission or threshold change; later transfers see the updated relation, earlier transfers are never revisited. These caches are transient, bounded by the page destinations, and discarded after each page. They store subscriptions, not transaction history.
+
+## Native ICP processing measurements
+
+The hourly funding lane may send one 1-e8 legacy ICP transfer per attempted
+UTC hour from the canister's default account to itself with memo `EHPROBE1`.
+The sender gets the amount back and pays the queried fee. The fee must be
+positive and at most 10,000 e8s. The reader must be bootstrapped and liquid
+cycles must meet the Economy entry threshold. Pending CMC or surplus work
+takes priority. The lane keeps a discretionary float of up to 168 fees plus
+1 e8 in the ordinary account and releases it for funding below the Economy
+entry threshold or in Reserve Protection. A possible in-flight fee debit is
+deducted conservatively before planning. Ordinary conversion and optional
+surplus splitting use the balance available after this adjustment.
+
+The funding lane persists the time, fee and attempted hour before the bounded
+call. The configured amount, memo and default-account identity are fixed.
+A success or duplicate response may annotate the pending intent with its block
+index. A definite rejection is recorded as unmeasured. Uncertain transfers
+are never retried. One outstanding intent can be observed for up to 24 hours.
+Expiry is unmeasured and leaves ordinary funding free to continue. A late
+reply cannot restore an intent the reader already completed. There are no
+catch-up submissions or poll requests from the measurement path.
+
+At successful legacy page publication, the reader checks the exact pending
+identity against ordinary transfers, including the recorded block index when
+known. The processing timestamp is captured in the same message as cursor
+advancement. Scheduled latency is the canister-clock difference from submission
+to the committed page. Canonical ICP uses the shared reader. Other instances
+measure the raw ICP admission reader, independent of their observed-token
+reader. The sample includes ledger acceptance and any normal wake, scheduling
+and scanning delay. It does not attribute a wake to a particular worker or
+measure callback delivery.
+
+Up to 256 recent positive external transfers to the default account retain
+a block index, Ledger block timestamp and Event Horizon processing timestamp.
+Self-transfers, the authentic Faucet account and recognized CMC refund accounts
+are excluded. The approximate difference uses the two canister clocks.
+Negative differences are unavailable. Contributions enter the existing
+funding pool, are non-refundable and do not create subscriptions. Results are
+local-state lookups with deterministic oldest-first eviction. They never
+enter the scheduled statistics.
+
+The rolling window includes samples with `now - 24h < processed_at <= now`.
+Up to 48 recent successful receipts cover this window. Minima, maxima and
+arithmetic means use integer sums and counts. Zero observations produce
+unavailable statistics. Daily entries aggregate each successful sample once
+in its processing UTC day. The newest current day is partial. The trailing
+7,305 UTC days are available in ordered pages of at most 366 records. Hourly
+maintenance prunes expired records in bounded batches. Daily cadence is the
+last observed configured policy from page processing or funding maintenance.
+It is neither a measured interval nor a guarantee of processing latency.
+Continuous expresses zero intentional wait. Reserve Protection suspends
+ordinary polling. Generic ICP admission retains its separate gating and pacing.
+
+Canonical workers also treat positive ordinary incoming transfers to the
+backend default account as relevant. Admission discovery still requires the
+authentic Faucet path. The same per-pass wake, certified acknowledgement and
+checkpoint rules apply. The public surface gains no spending, measurement injection, reader
+trigger or administration method.

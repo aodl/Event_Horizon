@@ -172,3 +172,5 @@ does not change the production threshold table.
 - [Backend canister documentation](canisters/event-horizon/README.md)
 - [Frontend canister documentation](canisters/frontend/README.md)
 - [Subscriber guide](docs/subscriber-guide.md)
+
+See [native ICP processing latency](docs/operations/native-latency.md) for the hourly benchmark, voluntary demonstration, and release gates.

@@ -14,6 +14,7 @@ import { initOperatingStatus } from './operating-status.js';
 import { initCompactHeading } from './compact-heading.js';
 import { initSectionDisclosures } from './section-disclosures.js';
 import { initSubnetWidget } from './subnet-widget.js';
+import { initHomeLatency, initLatencyPage } from './latency-view.js';
 
 import { createLedgerCounter, formatTotal } from './ledger-counter.js';
 
@@ -146,6 +147,7 @@ export function createApp({
   autoLoad = true,
   counter = null,
   operating = null,
+  latency = null,
 } = {}) {
   const doc = documentRef ?? document;
   const $ = id => doc.getElementById(id);
@@ -236,6 +238,7 @@ export function createApp({
     const generation = ++loadGeneration;
     const requested = instances.find(instance => instance.id === $('instance').value);
     selected = requested;
+    latency?.select(requested);
     try { operating?.select(requested); } catch { /* Operating status failure is isolated from the builder. */ }
     try { counter?.select(requested); } catch { /* Counter failure is isolated from the builder. */ }
     $('instance-info').innerHTML = registryMarkup(requested);
@@ -282,10 +285,12 @@ export function createApp({
   $('memo-form').addEventListener('input', render);
   $('instance').addEventListener('change', load);
   if (autoLoad) load();
-  return { load, dispose() { ++loadGeneration; preview.dispose(); counter?.dispose(); operating?.dispose(); $('memo-form').removeEventListener?.('input', render); $('instance').removeEventListener?.('change', load); } };
+  return { load, dispose() { ++loadGeneration; preview.dispose(); counter?.dispose(); operating?.dispose(); latency?.dispose(); $('memo-form').removeEventListener?.('input', render); $('instance').removeEventListener?.('change', load); } };
 }
 
-if (typeof document !== 'undefined') {
+if (typeof document !== 'undefined' && document.getElementById('latency-page')) {
+  initLatencyPage(document, window);
+} else if (typeof document !== 'undefined') {
   let disclosures;
   try { disclosures = initSectionDisclosures(document, window); } catch { /* Navigation enhancement must not prevent application startup. */ }
   const artwork = initHeroArtwork(document, window, callback => window.requestAnimationFrame(callback));
@@ -295,7 +300,7 @@ if (typeof document !== 'undefined') {
   try { counter = initLedgerCounter(document, window); } catch { /* Optional statistic. */ }
   let operating = null;
   try { operating = initOperatingStatus(document, window, {client:createOperatingStatusClient()}); } catch { /* Optional status must not break the builder. */ }
-  const app = createApp({ documentRef: document, counter, operating });
+  const app = createApp({ documentRef: document, counter, operating, latency: initHomeLatency(document, window) });
   const subnetWidget = initSubnetWidget(document, window);
   window.addEventListener('pagehide', event => {
     if (!event.persisted) { app.dispose(); artwork.dispose(); compactHeading.dispose(); subnetWidget.dispose(); disclosures?.dispose(); }

@@ -773,7 +773,7 @@ async fn legacy_page(
     let end = original
         .checked_add(blocks.len() as u64)
         .ok_or("legacy cursor overflow")?;
-    for (id, b) in (original..end).zip(blocks) {
+    for (id, b) in (original..end).zip(&blocks) {
         // The admitting Faucet transfer is still earlier than the new relation:
         // even watchers of this canister's default account start at later blocks.
         if matches!(s, Stream::Shared) {
@@ -811,6 +811,17 @@ async fn legacy_page(
     }
     // Publish the verified admissions and both shared cursors without an await.
     pending.publish();
+    let (receiver, cmc) = (context.own_id, context.runtime.cmc_canister);
+    let (faucet, own) = context.accounts();
+    crate::latency::commit_page(
+        original,
+        &blocks,
+        own,
+        faucet,
+        receiver,
+        cmc,
+        ic_cdk::api::time(),
+    );
     commit(s, true, end);
     if let Some(order) = shared_globals {
         for (subscriber, admitted_at) in page_global_admissions {

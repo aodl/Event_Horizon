@@ -56,7 +56,7 @@ const server = createServer(async (req, res) => {
   try {
     const path = new URL(req.url, 'http://localhost').pathname;
     if (path === '/fixture.html') { res.setHeader('content-type', 'text/html'); res.setHeader('content-security-policy', csp);
-      res.end(html.replace('app.bundle.js?v=3', 'counter-integration.js')); return; }
+      res.end(html.replace('app.bundle.js?v=4', 'counter-integration.js')); return; }
     if (path === '/counter-integration.js') { res.setHeader('content-type', 'text/javascript'); res.end(fixture.outputFiles[0].contents); return; }
     const asset = path === '/' ? 'index.html' : path.slice(1);
     if (!/^[a-zA-Z0-9_.-]+$/.test(asset)) throw Error('bad path');

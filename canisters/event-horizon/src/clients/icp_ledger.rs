@@ -230,6 +230,34 @@ pub async fn legacy_transfer(ledger: Principal, arg: &LegacyTransferArg) -> Lega
     }
 }
 
+/// A measurement is never retried. A timeout leaves the observation pending
+/// while normal funding continues with a conservative fee hold.
+pub(crate) async fn measurement_transfer(
+    ledger: Principal,
+    arg: &LegacyTransferArg,
+) -> crate::latency::Reply {
+    use crate::latency::Reply;
+    let result = match Call::bounded_wait(ledger, "transfer")
+        .change_timeout(15)
+        .with_arg(arg)
+        .await
+    {
+        Ok(response) => response.candid::<LegacyTransferResult>(),
+        Err(error) if error.is_clean_reject() => return Reply::Rejected,
+        Err(_) => return Reply::Uncertain,
+    };
+    match result {
+        Ok(
+            Ok(index)
+            | Err(LegacyTransferError::TxDuplicate {
+                duplicate_of: index,
+            }),
+        ) => Reply::Confirmed(index),
+        Ok(Err(_)) => Reply::Rejected,
+        Err(_) => Reply::Uncertain,
+    }
+}
+
 #[cfg(test)]
 #[allow(dead_code)]
 mod contract_tests {

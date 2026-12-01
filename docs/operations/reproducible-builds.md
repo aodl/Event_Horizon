@@ -50,6 +50,9 @@ It is useful for local inspection but is not canonical reproducibility evidence.
 service : {
   get_instance : () -> (InstanceInfo) query;
   get_pricing : () -> (Pricing) query;
+  get_latency_summary : () -> (LatencySummary) query;
+  get_latency_history : (nat64, nat16) -> (vec LatencyHistoryDay) query;
+  get_demo_result : (nat64) -> (opt DemoResult) query;
   preview_subscription : (text) -> (variant { Ok : SubscriptionPreview; Err : text }) query;
   poke : () -> ();
 }

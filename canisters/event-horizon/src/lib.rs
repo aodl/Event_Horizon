@@ -1,6 +1,6 @@
 //! Event Horizon backend.
 //!
-//! Production exposes three read-only queries and one authenticated poll wake.
+//! Production exposes six read-only queries and one authenticated poll wake.
 //! Autonomous timers drive the ledger readers and ICP-to-cycles maintenance. The
 //! `debug_api` feature exists only for local/PocketIC validation and must not be present
 //! in the canonical production Wasm.
@@ -12,6 +12,7 @@ mod clients;
 mod config;
 mod funding;
 mod instance;
+mod latency;
 mod logging;
 mod memo;
 mod polling;
@@ -87,6 +88,21 @@ fn get_instance() -> InstanceInfo {
 #[ic_cdk::query]
 fn preview_subscription(suffix: String) -> Result<memo::SubscriptionPreview, String> {
     memo::preview(suffix)
+}
+
+#[ic_cdk::query]
+fn get_latency_summary() -> latency::Summary {
+    latency::summary(ic_cdk::api::time())
+}
+
+#[ic_cdk::query]
+fn get_latency_history(start_day: u64, limit: u16) -> Vec<latency::HistoryDay> {
+    latency::history(ic_cdk::api::time(), start_day, limit)
+}
+
+#[ic_cdk::query]
+fn get_demo_result(block_index: u64) -> Option<latency::DemoResult> {
+    state::demo_result(block_index)
 }
 
 fn decode_poke_upgrade(bytes: Vec<u8>) -> Option<Vec<Principal>> {

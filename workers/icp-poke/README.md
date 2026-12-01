@@ -154,3 +154,10 @@ and state directory you are authorised to run. Use
 - [Nibrun setup](NIBRUN_SETUP.md)
 - [Worker permission and customer subscriptions](SUBSCRIPTIONS.md)
 - [Local validation and hosted acceptance](VALIDATION.md)
+
+Positive ordinary ICP transfers into the configured backend's default account
+qualify for the existing wake. Scheduled self-transfers and voluntary
+demonstrations share the same single wake per pass and certified checkpoint
+gate. Only authentic Faucet transfers enter the existing admission discovery
+path. See [native latency operations](../../docs/operations/native-latency.md)
+for the wake budget and release checks.

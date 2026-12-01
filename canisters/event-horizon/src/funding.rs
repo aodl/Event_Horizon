@@ -4,7 +4,7 @@ use std::cell::Cell;
 use crate::{
     account::{account_identifier_bytes, principal_to_subaccount},
     clients::{cmc, icp_ledger},
-    config, logging,
+    config, latency, logging,
     state::{self, FundingState, PlannedSurplus},
     surplus,
 };
@@ -275,6 +275,67 @@ async fn continue_funding_state(current: FundingState) -> Option<bool> {
     }
 }
 
+async fn available_after_measurement(
+    balance: u64,
+    fee: u64,
+    prior_fee_hold: u64,
+    ledger: candid::Principal,
+) -> u64 {
+    use latency::SkipReason;
+    let now = ic_cdk::api::time();
+    let metadata = state::read_metadata();
+    let held = prior_fee_hold.max(latency::pending_fee_hold());
+    let balance = balance.saturating_sub(held);
+    latency::note_fee(now, fee);
+    let float = latency::fee_float(fee);
+    let skip = if liquid_cycles() < config::ECONOMY_ENTER
+        || metadata.polling_mode == crate::PollingMode::ReserveProtection
+    {
+        Some(SkipReason::InsufficientCycles)
+    } else if !metadata.admission_bootstrapped {
+        Some(SkipReason::ReaderStarting)
+    } else if float.is_none() {
+        Some(SkipReason::FeeOutsideBudget)
+    } else {
+        None
+    };
+    if let Some(reason) = skip {
+        latency::note_skip(now, reason);
+        return balance;
+    }
+    let float = float.expect("validated fee float");
+    if balance <= fee {
+        latency::note_skip(now, SkipReason::InsufficientIcp);
+        return 0;
+    }
+    let account = account_identifier_bytes(ic_cdk::api::canister_self(), [0; 32]);
+    let mut balance = balance;
+    if let Some(pending) = latency::begin(ic_cdk::api::time(), fee) {
+        let args = legacy_transfer_arg(
+            account,
+            latency::MEMO,
+            latency::AMOUNT_E8S,
+            fee,
+            pending.submitted_at_ns,
+        );
+        let reply = icp_ledger::measurement_transfer(ledger, &args).await;
+        if !matches!(reply, latency::Reply::Rejected) {
+            // The principal comes back to this account. Cover a possible debit
+            // even if the bounded call did not return an authoritative reply.
+            balance = balance.saturating_sub(fee);
+        }
+        latency::record_reply(pending, reply, ic_cdk::api::time());
+    }
+    // The discretionary float is released if the call crossed the cycles floor.
+    if liquid_cycles() < config::ECONOMY_ENTER
+        || state::read_metadata().polling_mode == crate::PollingMode::ReserveProtection
+    {
+        balance
+    } else {
+        balance.saturating_sub(float)
+    }
+}
+
 pub async fn run_funding_maintenance() -> bool {
     let runtime = config::runtime();
     let liquid_cycles = liquid_cycles();
@@ -285,11 +346,15 @@ pub async fn run_funding_maintenance() -> bool {
         liquid_cycles,
     );
     state::write_surplus_policy(policy.clone());
+    latency::maintain(ic_cdk::api::time());
 
-    if let Some(result) = continue_funding_state(state::read_funding_state()).await {
-        return result;
+    let current = state::read_funding_state();
+    if current != FundingState::Idle {
+        latency::note_skip(ic_cdk::api::time(), latency::SkipReason::FundingRecovery);
+        return continue_funding_state(current).await.unwrap_or(false);
     }
 
+    let prior_fee_hold = latency::pending_fee_hold();
     let self_id = ic_cdk::api::canister_self();
     let balance = match icp_ledger::icrc1_balance_of(
         runtime.icp_ledger,
@@ -301,12 +366,20 @@ pub async fn run_funding_maintenance() -> bool {
     .await
     {
         Ok(value) => value,
-        Err(_) => return false,
+        Err(_) => {
+            latency::note_skip(ic_cdk::api::time(), latency::SkipReason::BalanceUnavailable);
+            return false;
+        }
     };
     let fee = match icp_ledger::icrc1_fee(runtime.icp_ledger).await {
         Ok(value) => value,
-        Err(_) => return false,
+        Err(_) => {
+            latency::note_skip(ic_cdk::api::time(), latency::SkipReason::FeeUnavailable);
+            return false;
+        }
     };
+    let balance =
+        available_after_measurement(balance, fee, prior_fee_hold, runtime.icp_ledger).await;
     let effective_percent =
         surplus::effective_percent(&policy, runtime.surplus_canister.is_some(), liquid_cycles);
     let Some(plan) = plan_funding(balance, fee, effective_percent) else {

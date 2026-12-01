@@ -52,7 +52,7 @@ The final generic schema uses IDs 0–8. ID 1 keys are protocol-tagged: `0x00 ||
 
 ## Independent timer lanes
 
-Production installs three one-shot timers: Ledger polling, hourly funding maintenance, and pricing maintenance. Each has a single-flight guard and replaces its prior timer when rescheduled. Pricing wakes at the next UTC day, freeze, or effective boundary. Funding and pricing use separate CMC calls and state.
+Production installs three one-shot timers: Ledger polling, hourly funding maintenance, and pricing maintenance. Each has a single-flight guard and replaces its prior timer when rescheduled. Pricing wakes at the next UTC day, freeze, or effective boundary. Funding and pricing use separate CMC calls and state. The funding lane may submit one bounded ICP measurement transfer before a fresh conversion. The existing ICP reader publishes measurements with its cursor. This feature adds no timer or reader.
 
 The hourly lane also takes one liquid-cycles observation for the surplus controller. It remains the only financial worker. A split plan is durably serialized as retained Ledger transfer, CMC notification, then—only after successful mint and a second 150 T check—surplus Ledger transfer. New ICP is never added to an in-flight plan.
 

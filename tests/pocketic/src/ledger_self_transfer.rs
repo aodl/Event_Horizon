@@ -1,0 +1,247 @@
+// This fixture is the official ICP Ledger release, not the test Ledger mock.
+#[test]
+#[ignore = "installs the DFINITY ICP Ledger in PocketIC"]
+fn official_icp_ledger_records_a_one_e8_self_transfer() -> Result<()> {
+    #[derive(CandidType, Deserialize, Debug, PartialEq)]
+    struct Tokens {
+        e8s: u64,
+    }
+    #[derive(CandidType, Deserialize, Debug, PartialEq)]
+    struct Timestamp {
+        timestamp_nanos: u64,
+    }
+    #[derive(CandidType)]
+    struct Transfer {
+        to: Vec<u8>,
+        amount: Tokens,
+        fee: Tokens,
+        memo: u64,
+        created_at_time: Option<Timestamp>,
+    }
+    #[derive(CandidType)]
+    struct BlockRequest {
+        start: u64,
+        length: u64,
+    }
+    #[derive(CandidType, Deserialize, Debug, PartialEq)]
+    enum Operation {
+        Transfer {
+            from: Vec<u8>,
+            to: Vec<u8>,
+            amount: Tokens,
+            fee: Tokens,
+            spender: Option<Vec<u8>>,
+        },
+    }
+    #[derive(CandidType, Deserialize)]
+    struct Transaction {
+        memo: u64,
+        created_at_time: Timestamp,
+        icrc1_memo: Option<Vec<u8>>,
+        operation: Option<Operation>,
+    }
+    #[derive(CandidType, Deserialize)]
+    struct Block {
+        transaction: Transaction,
+        timestamp: Timestamp,
+    }
+    #[derive(CandidType, Deserialize)]
+    struct Blocks {
+        first_block_index: u64,
+        blocks: Vec<Block>,
+    }
+    let pic = PocketIcBuilder::new().with_application_subnet().build();
+    let ledger = pic.create_canister();
+    let caller = Principal::self_authenticating(b"local stable ledger test");
+    let account = legacy_account_id(caller, [0; 32]);
+    let balance = 100_000;
+    install_official_latency_ledger(&pic, ledger, caller, balance)?;
+    let args = || Account { owner: caller, subaccount: None };
+    let read = |method, bytes| pic.query_call(ledger, caller, method, bytes)
+        .map_err(|error| anyhow!("{method}: {error:?}"));
+    let fee: candid::Nat = decode_one(&read("icrc1_fee", candid::encode_args(())?)?)?;
+    assert_eq!(fee, 10_000u64);
+    let before: candid::Nat = query(&pic, ledger, "icrc1_balance_of", args())?;
+    assert_eq!(before, balance);
+    let created = pic.get_time().as_nanos_since_unix_epoch();
+    let memo = u64::from_be_bytes(*b"EHPROBE1");
+    let block_id = pic.update_call(ledger, caller, "transfer", encode_one(Transfer {
+        to: account.clone(),
+        amount: Tokens { e8s: 1 },
+        fee: Tokens { e8s: 10_000 },
+        memo,
+        created_at_time: Some(Timestamp { timestamp_nanos: created }),
+    })?).map_err(|error| anyhow!("transfer: {error:?}"))?;
+    let block_id: Result<u64, candid::Reserved> = decode_one(&block_id)?;
+    let block_id = block_id.expect("official ledger accepted ordinary self-transfer");
+    let blocks: Blocks = query(&pic, ledger, "query_blocks", BlockRequest { start: block_id, length: 1 })?;
+    assert_eq!(blocks.first_block_index, block_id);
+    assert_eq!(blocks.blocks.len(), 1);
+    let block = &blocks.blocks[0];
+    assert!(block.timestamp.timestamp_nanos >= created);
+    assert_eq!(block.transaction.memo, memo);
+    assert_eq!(block.transaction.icrc1_memo, None);
+    assert_eq!(block.transaction.created_at_time.timestamp_nanos, created);
+    assert_eq!(block.transaction.operation, Some(Operation::Transfer {
+        from: account.clone(), to: account,
+        amount: Tokens { e8s: 1 }, fee: Tokens { e8s: 10_000 }, spender: None,
+    }));
+    let after: candid::Nat = query(&pic, ledger, "icrc1_balance_of", args())?;
+    assert_eq!(after, balance - 10_000);
+    Ok(())
+}
+
+fn install_official_latency_ledger(pic: &PocketIc, ledger: Principal, funded: Principal, balance: u64) -> Result<()> {
+    #[derive(CandidType)]
+    struct Tokens { e8s: u64 }
+    #[derive(CandidType)]
+    struct Init {
+        minting_account: String,
+        initial_values: Vec<(String, Tokens)>,
+        send_whitelist: Vec<Principal>,
+    }
+    #[derive(CandidType)]
+    enum InitArg { Init(Init) }
+    let wasm = include_bytes!("../../fixtures/icp-ledger-eb830948.wasm.gz");
+    assert_eq!(
+        format!("{:x}", Sha256::digest(wasm)),
+        "18b8c0fcaa7a00e1ce9fe435c2f7707661a85159919f41328e68cb4f58c8cede",
+    );
+    pic.add_cycles(ledger, 10_000_000_000_000);
+    let hex = |principal| legacy_account_id(principal, [0; 32]).iter().map(|b| format!("{b:02x}")).collect::<String>();
+    pic.install_canister(ledger, wasm.to_vec(), encode_one(InitArg::Init(Init {
+        minting_account: hex(Principal::self_authenticating(b"minter")),
+        initial_values: vec![(hex(funded), Tokens { e8s: balance })],
+        send_whitelist: vec![],
+    }))?, None);
+    Ok(())
+}
+
+#[test]
+#[ignore = "uses the live predecessor Wasm, real ICP Ledger and production timers in PocketIC"]
+fn native_latency_survives_production_upgrade_and_uses_autonomous_reader() -> Result<()> {
+    use std::time::Duration;
+
+    #[derive(CandidType, Deserialize, Debug)]
+    struct Distribution {
+        count: u64,
+        minimum_ns: Option<u64>,
+    }
+    #[derive(CandidType, Deserialize, Debug)]
+    struct Summary {
+        default_account: String,
+        rolling: Distribution,
+        latest_attempt_ns: Option<u64>,
+        pending: bool,
+    }
+    #[derive(CandidType, Deserialize, Debug)]
+    struct Demo {
+        block_index: u64,
+        block_timestamp_ns: u64,
+        processed_at_ns: u64,
+        observed_delay_ns: Option<u64>,
+    }
+    #[derive(CandidType, Deserialize, Debug)]
+    struct Day {
+        utc_day: u64,
+        partial: bool,
+    }
+    #[derive(CandidType)]
+    struct Tokens {
+        e8s: u64,
+    }
+    #[derive(CandidType)]
+    struct Transfer {
+        to: Vec<u8>,
+        amount: Tokens,
+        fee: Tokens,
+        memo: u64,
+    }
+
+    let candidate = wasm(&EVENT_HORIZON_PROD_WASM, "event-horizon", None)?;
+    let predecessor = include_bytes!("../../fixtures/event_horizon_965da6b_production.wasm");
+    assert_eq!(
+        format!("{:x}", Sha256::digest(predecessor)),
+        "b861ad08971a2539eb244a8d22a93ae2d527fcefe2c192f88bea6c00f715e9ec",
+    );
+    let pic = PocketIcBuilder::new()
+        .with_application_subnet()
+        .with_nns_subnet()
+        .with_initial_time(pocket_ic::Time::from_nanos_since_unix_epoch(1_700_000_000_000_000_000))
+        .build();
+    let ledger = pic.create_canister_with_id(None, None, Principal::from_text("ryjl3-tyaaa-aaaaa-aaaba-cai")?)
+        .map_err(|e| anyhow!(e))?;
+    let donor = Principal::self_authenticating(b"local demonstration donor");
+    install_official_latency_ledger(&pic, ledger, donor, 2_000_000)?;
+    let backend = pic.create_canister();
+    let worker = Principal::self_authenticating(b"prepared local worker");
+    pic.add_cycles(backend, 40_000_000_000_000);
+    pic.install_canister(backend, predecessor.to_vec(), encode_one(WorkerInitArgs {
+        observed_ledger: ledger, allowed_poke_callers: Some(vec![worker]),
+    })?, None);
+    let settle = || { for _ in 0..24 { pic.tick(); } };
+    settle();
+    let upgrade = || pic.upgrade_canister(backend, candidate.clone(), candid::encode_args(())?, None)
+        .map_err(|error| anyhow!("latency upgrade: {error:?}"));
+    upgrade()?;
+    settle();
+    let summary = || query::<_, Summary>(&pic, backend, "get_latency_summary", ());
+    let account = legacy_account_id(backend, [0; 32]);
+    let hex = account.iter().map(|b| format!("{b:02x}")).collect::<String>();
+    let initial = summary()?;
+    assert_eq!(initial.default_account, hex);
+    assert_eq!(initial.rolling.count, 0);
+    assert!(!initial.pending);
+    let balance = || query::<_, candid::Nat>(&pic, ledger, "icrc1_balance_of", Account { owner: backend, subaccount: None });
+    let donation = pic.update_call(ledger, donor, "transfer", encode_one(Transfer {
+        to: account, amount: Tokens { e8s: 400_000 }, fee: Tokens { e8s: 10_000 }, memo: 999,
+    })?).map_err(|error| anyhow!("donation: {error:?}"))?;
+    let donation: Result<u64, candid::Reserved> = decode_one(&donation)?;
+    let donation = donation.expect("funded local donation");
+
+    // Let the reader finish one pass just before hourly maintenance is due.
+    // The next Very Fast pass is not due at the point we inspect the intent.
+    pic.advance_time(Duration::from_secs(3_599));
+    settle();
+    let before = pic.cycle_balance(backend);
+    pic.advance_time(Duration::from_secs(2));
+    // Stop after the ledger commits but before the reader's page commit.
+    for _ in 0..24 {
+        pic.tick();
+        if summary()?.pending && balance()? == 390_000u64 {
+            break;
+        }
+    }
+    let hourly_cycles = before.saturating_sub(pic.cycle_balance(backend));
+    let outstanding = summary()?;
+    assert!(outstanding.pending, "{outstanding:?}");
+    assert_eq!(outstanding.rolling.count, 0);
+    assert_eq!(balance()?, 390_000u64);
+    let demo: Option<Demo> = query(&pic, backend, "get_demo_result", donation)?;
+    let demo = demo.context("donation was read by the autonomous timer")?;
+    assert_eq!(demo.block_index, donation);
+    assert_eq!(demo.observed_delay_ns, demo.processed_at_ns.checked_sub(demo.block_timestamp_ns));
+    assert!(query::<_, Option<Demo>>(&pic, backend, "get_demo_result", donation + 1)?.is_none());
+
+    // The upgrade restores the normal poll and funding timers. The restored
+    // funding timer must not spend a second fee in the same UTC hour.
+    upgrade()?;
+    settle();
+    let completed = summary()?;
+    assert_eq!(completed.latest_attempt_ns, outstanding.latest_attempt_ns);
+    assert_eq!(completed.rolling.count, 1);
+    assert!(completed.rolling.minimum_ns.unwrap() > 0);
+    assert!(!completed.pending);
+    assert_eq!(balance()?, 390_000u64);
+    let days: Vec<Day> = decode_one(&pic.query_call(backend, Principal::anonymous(), "get_latency_history",
+        candid::encode_args((0u64, 366u16))?).map_err(|error| anyhow!("history: {error:?}"))?)?;
+    assert!(days.last().unwrap().partial);
+    assert!(days.last().unwrap().utc_day > 0);
+    println!("local funded maintenance interval consumed {hourly_cycles} cycles");
+    worker_poke(&pic, backend, worker)?;
+    upgrade()?;
+    settle();
+    assert_eq!(summary()?.rolling.count, 1);
+    assert_eq!(balance()?, 390_000u64);
+    Ok(())
+}

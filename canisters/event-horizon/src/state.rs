@@ -189,6 +189,94 @@ candid_value!(PokeCallersValue, Vec<candid::Principal>, 512);
 #[cfg(feature = "debug_api")]
 candid_value!(DebugConfigValue, RuntimeConfig, 256);
 
+// Separate bounded measurement cells keep the common funding read small.
+const MEASUREMENTS_MEMORY_ID: MemoryId = MemoryId::new(13);
+const MEASUREMENT_DAYS_MEMORY_ID: MemoryId = MemoryId::new(14);
+const DEMO_RESULTS_MEMORY_ID: MemoryId = MemoryId::new(15);
+candid_value!(MeasurementsValue, crate::latency::Measurements, 2048);
+candid_value!(MeasurementDayValue, crate::latency::Day, 512);
+candid_value!(DemoResultsValue, Vec<crate::latency::DemoResult>, 12288);
+
+thread_local! {
+    static MEASUREMENTS: RefCell<StableCell<MeasurementsValue, Memory>> = MEMORY_MANAGER.with_borrow(|manager| {
+        RefCell::new(StableCell::init(manager.get(MEASUREMENTS_MEMORY_ID), MeasurementsValue(Default::default())))
+    });
+    static MEASUREMENT_DAYS: RefCell<StableBTreeMap<u64, MeasurementDayValue, Memory>> = MEMORY_MANAGER.with_borrow(|manager| {
+        RefCell::new(StableBTreeMap::init(manager.get(MEASUREMENT_DAYS_MEMORY_ID)))
+    });
+    static DEMO_RESULTS: RefCell<StableCell<DemoResultsValue, Memory>> = MEMORY_MANAGER.with_borrow(|manager| {
+        RefCell::new(StableCell::init(manager.get(DEMO_RESULTS_MEMORY_ID), DemoResultsValue(vec![])))
+    });
+}
+
+pub(crate) fn read_measurements() -> crate::latency::Measurements {
+    MEASUREMENTS.with_borrow(|cell| cell.get().0.clone())
+}
+
+pub(crate) fn write_measurements(value: crate::latency::Measurements) {
+    MEASUREMENTS.with_borrow_mut(|cell| cell.set(MeasurementsValue(value)));
+}
+
+pub(crate) fn read_demo_results() -> Vec<crate::latency::DemoResult> {
+    DEMO_RESULTS.with_borrow(|cell| cell.get().0.clone())
+}
+
+pub(crate) fn write_demo_results(value: Vec<crate::latency::DemoResult>) {
+    DEMO_RESULTS.with_borrow_mut(|cell| cell.set(DemoResultsValue(value)));
+}
+
+pub(crate) fn demo_result(block_index: u64) -> Option<crate::latency::DemoResult> {
+    DEMO_RESULTS.with_borrow(|cell| {
+        let results = &cell.get().0;
+        results
+            .binary_search_by_key(&block_index, |result| result.block_index)
+            .ok()
+            .map(|index| results[index])
+    })
+}
+
+pub(crate) fn update_measurement_day(
+    day: u64,
+    mode: PollingMode,
+    f: impl FnOnce(&mut crate::latency::Day),
+) {
+    MEASUREMENT_DAYS.with_borrow_mut(|map| {
+        let previous = map.get(&day);
+        let mut value = previous
+            .as_ref()
+            .map_or_else(|| crate::latency::Day::new(mode), |value| value.0.clone());
+        f(&mut value);
+        if previous.as_ref().is_none_or(|prior| prior.0 != value) {
+            map.insert(day, MeasurementDayValue(value));
+        }
+    });
+}
+
+pub(crate) fn measurement_history(
+    range: std::ops::RangeInclusive<u64>,
+    limit: usize,
+) -> Vec<(u64, crate::latency::Day)> {
+    MEASUREMENT_DAYS.with_borrow(|map| {
+        map.range(range)
+            .take(limit)
+            .map(|entry| (*entry.key(), entry.value().0))
+            .collect()
+    })
+}
+
+pub(crate) fn prune_measurement_days(before: u64) {
+    MEASUREMENT_DAYS.with_borrow_mut(|map| {
+        let expired: Vec<_> = map
+            .range(..before)
+            .take(32)
+            .map(|entry| *entry.key())
+            .collect();
+        for day in expired {
+            map.remove(&day);
+        }
+    });
+}
+
 thread_local! {
     static MEMORY_MANAGER: RefCell<MemoryManager<DefaultMemoryImpl>> =
         RefCell::new(MemoryManager::init(DefaultMemoryImpl::default()));

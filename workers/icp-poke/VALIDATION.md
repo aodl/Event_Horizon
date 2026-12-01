@@ -158,3 +158,12 @@ resource samples cannot establish peak resource use during short catch-up
 bursts. Independent failover with a second hosted worker remains untested.
 These measurements establish the deployed worker baseline before native
 latency measurement.
+
+## Native latency wake coverage
+
+Local fixtures separately exercise ordinary positive transfers to the backend,
+zero and delegated transfers, authentic Faucet discovery, and a 4,000-transfer
+burst. The burst uses four ledger reads, one certified wake and zero admission
+discovery reads. The accepted hosted baseline above describes the existing
+executable. Hosted acceptance of the extended wake rule requires separately
+approved deployment and live ledger evidence.

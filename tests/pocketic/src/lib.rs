@@ -8912,8 +8912,8 @@ mod tests {
                 && value.contains("frame-ancestors 'none'")
         }));
         let html = String::from_utf8(index.body)?;
-        assert!(html.contains("styles.css?v=10"));
-        assert!(html.contains("app.bundle.js?v=3"));
+        assert!(html.contains("styles.css?v=11"));
+        assert!(html.contains("app.bundle.js?v=4"));
         assert!(html.contains("id=\"ledger-count\""));
         assert!(html.contains("id=\"ledger-rate\""));
         assert!(html.contains("id=\"ledger-rate-description\""));
@@ -8974,11 +8974,11 @@ mod tests {
 
         for (url, source) in [
             (
-                "/styles.css?v=10",
+                "/styles.css?v=11",
                 workspace_root()?.join("canisters/frontend/public/styles.css"),
             ),
             (
-                "/app.bundle.js?v=3",
+                "/app.bundle.js?v=4",
                 workspace_root()?.join("canisters/frontend/public/app.bundle.js"),
             ),
         ] {
@@ -8995,10 +8995,26 @@ mod tests {
 
         // The old URLs may still be present in an existing browser cache. New HTML no
         // longer references them, while the transition URLs are certified and revalidated.
+        for url in ["/latency", "/latency.html"] {
+            let response = request(url)?;
+            assert_eq!(response.status_code, 200);
+            assert_eq!(
+                response.body,
+                std::fs::read(workspace_root()?.join("canisters/frontend/public/latency.html"))?
+            );
+            assert!(response.headers.iter().any(|(name, value)| {
+                name.eq_ignore_ascii_case("ic-certificate") && !value.is_empty()
+            }));
+            assert!(response.headers.iter().any(|(name, value)| {
+                name.eq_ignore_ascii_case("content-security-policy")
+                    && value.contains("frame-ancestors 'none'")
+            }));
+        }
         assert_eq!(request("/styles.css")?.status_code, 200);
         assert_eq!(request("/app.bundle.js")?.status_code, 200);
         Ok(())
     }
     include!("cycle_optimisation.rs");
     include!("inbound_poke.rs");
+    include!("ledger_self_transfer.rs");
 }
