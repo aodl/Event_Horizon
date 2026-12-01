@@ -1,8 +1,10 @@
-The upstream ICP Ledger fixture icp-ledger-eb830948.wasm.gz is the official
-ledger-canister.wasm.gz from DFINITY release release-2026-11-27_03-20-base.
-Source revision: eb8309488f14e1415ff6567bd706d514a5167b94
-Download: https://download.dfinity.systems/ic/eb8309488f14e1415ff6567bd706d514a5167b94/canisters/ledger-canister.wasm.gz
-Compressed SHA-256: 18b8c0fcaa7a00e1ce9fe435c2f7707661a85159919f41328e68cb4f58c8cede
+The fixture icp-ledger-51f4be01.wasm.gz is the exact DFINITY ICP Ledger release
+artifact whose SHA-256 matches the observed mainnet Ledger module hash.
+DFINITY release tag: ledger-suite-icp-2025-08-29
+Source revision: 69b755062f5ef0a7d6efc9a127172b46121420c8
+Download: https://github.com/dfinity/ic/releases/download/ledger-suite-icp-2025-08-29/ledger-canister_notify-method.wasm.gz
+Compressed SHA-256: 51f4be010f23064137defacd627ffbec024c5133210c68ca3b80ab8f257101d6
+Governance deployment evidence: https://dashboard.internetcomputer.org/proposal/138271
 
 The predecessor event_horizon_965da6b_production.wasm is the canonical backend
 built from 965da6b25e1b0f1627da681898f5e7ad64cc65b3. Canonical rebuilds at

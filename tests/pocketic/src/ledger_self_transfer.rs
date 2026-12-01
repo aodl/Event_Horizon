@@ -102,10 +102,10 @@ fn install_official_latency_ledger(pic: &PocketIc, ledger: Principal, funded: Pr
     }
     #[derive(CandidType)]
     enum InitArg { Init(Init) }
-    let wasm = include_bytes!("../../fixtures/icp-ledger-eb830948.wasm.gz");
+    let wasm = include_bytes!("../../fixtures/icp-ledger-51f4be01.wasm.gz");
     assert_eq!(
         format!("{:x}", Sha256::digest(wasm)),
-        "18b8c0fcaa7a00e1ce9fe435c2f7707661a85159919f41328e68cb4f58c8cede",
+        "51f4be010f23064137defacd627ffbec024c5133210c68ca3b80ab8f257101d6",
     );
     pic.add_cycles(ledger, 10_000_000_000_000);
     let hex = |principal| legacy_account_id(principal, [0; 32]).iter().map(|b| format!("{b:02x}")).collect::<String>();
