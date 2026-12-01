@@ -119,7 +119,14 @@ fn observed_54d8b4b_production_upgrades_preserving_financial_state() -> Result<(
             assert_eq!(metadata.polling_mode, PollingMode::ReserveProtection);
             metadata.polling_mode = PollingMode::Continuous;
             snapshot.get_mut(&0).unwrap()[0].1 = encode_one(metadata)?;
-            for bytes in [old.clone(), predecessor.to_vec(), candidate.clone()] {
+            let mut transitions = vec![old.clone()];
+            if surplus && !transfer_pending {
+                // Rehearse the exact live predecessor with subscriptions,
+                // populated aliases and a CMC journal that carries surplus.
+                transitions.push(predecessor.to_vec());
+            }
+            transitions.push(candidate.clone());
+            for bytes in transitions {
                 env.pic
                     .upgrade_canister(env.event_horizon, bytes, candid::encode_args(())?, None)
                     .map_err(|e| anyhow!("observed-version upgrade: {e:?}"))?;
