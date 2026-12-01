@@ -281,12 +281,19 @@ fn native_latency_generic_archive_retry_commits_measurements_once() -> Result<()
     env.poll()?;
     let read = || query::<_, Summary>(&env.pic, env.event_horizon, "get_latency_summary", ());
     assert_eq!(read()?.scope, Scope::IcpAdmission);
+    let funding_cycles = || -> Result<u128> {
+        let before = env.pic.cycle_balance(env.event_horizon);
+        env.fund()?;
+        Ok(before.saturating_sub(env.pic.cycle_balance(env.event_horizon)))
+    };
+    let dry_cycles = funding_cycles()?;
     let own = account_id(env.event_horizon, [0; 32]);
     let external = account_id(Principal::self_authenticating(b"donor"), [0; 32]);
     let contribution = env.append(external.clone(), own.clone(), 1, Some(b"EHPROBE1".to_vec()))?;
     env.append_observed(external, own, 1, None)?;
     env.set_balance(400_000)?;
-    env.fund()?;
+    let funded_cycles = funding_cycles()?;
+    println!("local settled funding costs (dry / one successful transfer): {dry_cycles} / {funded_cycles} cycles");
     assert!(read()?.pending);
     assert_eq!(env.raw_balance()?, 390_000);
     assert_eq!(env.accepted_with_memo(u64::from_be_bytes(*b"EHPROBE1"))?, 1);
@@ -312,5 +319,51 @@ fn native_latency_generic_archive_retry_commits_measurements_once() -> Result<()
     env.poll()?;
     assert_eq!(read()?.rolling.count, 1);
     assert_eq!(env.accepted_with_memo(u64::from_be_bytes(*b"EHPROBE1"))?, 1);
+    Ok(())
+}
+
+#[test]
+#[ignore = "uses the real funding lane and a mock Ledger that can lose a committed reply"]
+fn native_latency_lost_reply_allows_funding_and_reserve_recovery() -> Result<()> {
+    #[derive(CandidType, Deserialize)]
+    struct Summary {
+        pending: bool,
+        latest_attempt_ns: Option<u64>,
+    }
+    let env = Env::new_disabled()?;
+    env.set_scheduler_liquid_cycles_override(Some(40_000_000_000_000))?;
+    update::<_, ()>(&env.pic, env.event_horizon, "debug_start_schedulers", ())?;
+    for _ in 0..24 { env.pic.tick(); }
+    env.poll()?;
+    let summary = || query::<_, Summary>(&env.pic, env.event_horizon, "get_latency_summary", ());
+    let attempt_memo = u64::from_be_bytes(*b"EHPROBE1");
+    let behavior = |value: LegacyBehavior| {
+        update::<_, ()>(&env.pic, env.ledger, "debug_set_legacy_behavior", value)
+    };
+    env.set_balance(400_000)?;
+    behavior(LegacyBehavior::DropResponseAfterAccept)?;
+    env.fund()?;
+    let attempt = summary()?.latest_attempt_ns;
+    assert!(attempt.is_some());
+    assert!(summary()?.pending);
+    assert_eq!(env.accepted_with_memo(attempt_memo)?, 1);
+    assert_eq!(env.raw_balance()?, 390_000);
+
+    behavior(LegacyBehavior::Normal)?;
+    env.set_balance(100_000_000)?;
+    env.fund()?;
+    assert!(summary()?.pending);
+    assert_eq!(env.accepted_with_memo(attempt_memo)?, 1);
+    assert_eq!(env.raw_balance()?, 1_690_001);
+    assert_eq!(query::<_, u64>(&env.pic, env.cmc, "debug_calls", ())?, 1);
+
+    env.set_liquid_cycles_override(Some(0))?;
+    env.fund()?;
+    assert_eq!(env.raw_balance()?, 10_000, "only the uncertain fee remains held");
+    assert_eq!(query::<_, u64>(&env.pic, env.cmc, "debug_calls", ())?, 2);
+    env.poll()?;
+    assert!(!summary()?.pending);
+    assert_eq!(summary()?.latest_attempt_ns, attempt);
+    assert_eq!(env.accepted_with_memo(attempt_memo)?, 1);
     Ok(())
 }

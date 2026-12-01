@@ -67,8 +67,8 @@ observed-ledger policy does not measure either the generic ICP reader interval
 or latency on the instance's observed token.
 
 `get_latency_summary` exposes current scope, cadence, funding fee information
-and sample freshness. `get_latency_history` returns ascending UTC days within
-a requested window of at most 366 days. `get_demo_result` reads one retained
+and sample freshness. `get_latency_history` returns up to 366 retained UTC day
+entries in ascending order at or after the requested day. `get_demo_result` reads one retained
 block result. All three are read-only. The certified `/latency` page verifies
 the selected instance and consumes ordinary runtime queries. Static
 certification covers the frontend assets.
@@ -86,8 +86,9 @@ hosts can each see the same transfer. Existing backend coalescing and reserve
 checks still apply. This is a cost estimate using an illustrative scan rate.
 It does not establish a maximum backend cycle cost.
 
-Approve the exact backend artifact and automatic hourly ICP spending before a
-state-preserving argument-free upgrade. Retain the reviewed predecessor and
+Approve the exact backend artifact and automatic hourly ICP spending before
+using the [argument-free canonical upgrade](deployment.md#deploy-canonical-artifacts).
+Retain the reviewed predecessor and
 verify the resulting module hash, instance profile, cursors and certified
 worker acknowledgements. Redeploy the verified worker archive to the existing
 Nibrun app using the same identity, private environment and checkpoint.

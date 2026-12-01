@@ -15,6 +15,7 @@ fn observed_54d8b4b_production_upgrades_preserving_financial_state() -> Result<(
     let root = workspace_root()?;
     let seed = std::fs::read(root.join("tests/fixtures/event_horizon_54d8b4b_debug.wasm"))?;
     let old = std::fs::read(root.join("tests/fixtures/event_horizon_54d8b4b_production.wasm"))?;
+    let predecessor = include_bytes!("../../fixtures/event_horizon_965da6b_production.wasm");
     assert_eq!(
         format!("{:x}", Sha256::digest(&seed)),
         "43fb4206372a42c1ef30238101fdc41d7ef44ccc22945461c6eed28e56bfef7c"
@@ -22,6 +23,10 @@ fn observed_54d8b4b_production_upgrades_preserving_financial_state() -> Result<(
     assert_eq!(
         format!("{:x}", Sha256::digest(&old)),
         "e012e7138cfe2d251bd24edf868cb74aa5fd35856412facd926b65ad519cdcca"
+    );
+    assert_eq!(
+        format!("{:x}", Sha256::digest(predecessor)),
+        "b861ad08971a2539eb244a8d22a93ae2d527fcefe2c192f88bea6c00f715e9ec",
     );
     let artifacts = root.join("release-artifacts");
     let candidate = std::fs::read(artifacts.join("event_horizon.wasm"))?;
@@ -114,7 +119,7 @@ fn observed_54d8b4b_production_upgrades_preserving_financial_state() -> Result<(
             assert_eq!(metadata.polling_mode, PollingMode::ReserveProtection);
             metadata.polling_mode = PollingMode::Continuous;
             snapshot.get_mut(&0).unwrap()[0].1 = encode_one(metadata)?;
-            for bytes in [old.clone(), candidate.clone()] {
+            for bytes in [old.clone(), predecessor.to_vec(), candidate.clone()] {
                 env.pic
                     .upgrade_canister(env.event_horizon, bytes, candid::encode_args(())?, None)
                     .map_err(|e| anyhow!("observed-version upgrade: {e:?}"))?;
