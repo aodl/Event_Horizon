@@ -1,0 +1,26 @@
+Git base 8d15abf64a1315ae4e017f03613c3f228aa13ef4
+Local tracked changes absent
+Bun 1.4.5+a7733435c
+Node v24.15.0
+npm 11.12.1
+Target bun-linux-x64 (Linux x86-64, glibc, SSE4.2)
+Dependency tree pinned in package-lock.json
+Executable SHA-256 e75b86e5a3c2739e79c08a47317c50e7ad0770ba0c476f34c018aeb9705c1828
+
+Build and installer input SHA-256
+38321ed467462c9f301e001d70ed9b430c3003007bbbe1af5cd78ce3e30c2113  package-lock.json
+9126084f1bb140e443179f1258d96a4136bb7d86f1e4fc9ec7e4f847fcee5f9b  package.json
+db671e1a828bd42821d85c875c347992683024af4a2ad39029531c848d53b15d  scripts/install-vps.sh
+6851cf2467554896b07246db8709e3e865111090e8c774284189b1c9dae14d27  scripts/package.sh
+3f0aa94dd5720df5102749ff984666383d281433afdcae7eb62df55bf041d988  scripts/run-service.mjs
+75d667e9523ce3da8705e344dac823d47b0d5c3addddd8eec58afeb7987c4369  src/accounts.mjs
+906578929073d3a03a1b653bfadbfd671f8b2ac222395947572c6058575e1049  src/config.mjs
+5c06ea582678633ac12a226fd3f2ffbd1a575a6bed93be93106766dc7a1eca6f  src/core.mjs
+e89bf5dacf1f2125a2a0e92d79a8c925df530de5d70c0018f5de505abdd33199  src/file-store.mjs
+fe4a22caaa11f3222d0969d10f4b142e2bb01719d028f5ed8554a4e0ce220395  src/icp.mjs
+e936f56e65a78cee3068ba5c2bea901f319ad7f58e12fa99f5395fde6c96826c  src/idl.mjs
+ce0aed1377390cca38e81997ce09244d63ccd85a99446f3c25cc2003969e08f6  src/poll-loop.mjs
+8e99b5463ff59361a35c2fa6b8ed6bf49e40424114fca5b61c3d97156f8024af  src/runtime.mjs
+f1adcbfe0a90a30a46e1de553463118ec6c2a6eff7a1b14dfd82f8332ce47677  src/service-config.mjs
+741691065897587868a762a6673b1ba27c34bc5b741fe9c8b44bd268a5b049f8  src/service.mjs
+0f94f588d52a92f6ec06ed8e9a3a238eeaccef2864272cd7a2065fb77c0b1136  systemd/event-horizon-poke.service

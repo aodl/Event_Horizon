@@ -1,0 +1,40 @@
+Native latency local validation excerpts
+
+Strict reproducibility result
+Reproducibility check passed.
+Release artifacts match across two clean Docker builds.
+
+Matching Wasm SHA-256:
+1caa1d9530a17a12379924caeaa349b02a8f510fd88368616fcc6f5fbde757fe  event_horizon.wasm
+63c223df4790ddf8cf2edd98a5561da6f79f4301e1b1835a69248f55fa2b1d32  event_horizon_frontend.wasm
+
+
+Full repository PocketIC runner
+PocketIC: 147 passed, 3 failed
+See the consolidated list for all passing reruns.
+
+Original failures
+canonical_worker_pokes_follow_the_pinned_boundary_without_overlapping: observed cursor 6, expected 5
+reviewed_production_baseline_upgrade_icp: debug_state rejected with CanisterTrapped (heap out of bounds)
+cycles_falling_after_planning_cancel_surplus_and_reclassify_later: observed balance 1680001 e8s, expected 0
+
+Passing focused rerun receipts
+test tests::canonical_worker_pokes_follow_the_pinned_boundary_without_overlapping
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 149 filtered out; finished in 161.09s
+test tests::cycle_optimisation::reviewed_production_baseline_upgrade_icp
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 152 filtered out; finished in 262.32s
+test tests::cycles_falling_after_planning_cancel_surplus_and_reclassify_later
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 152 filtered out; finished in 15.43s
+test tests::new_icp_arriving_during_plan_is_not_incorporated
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 152 filtered out; finished in 19.96s
+test tests::official_icp_ledger_records_a_one_e8_self_transfer
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 149 filtered out; finished in 7.36s
+test tests::native_latency_survives_production_upgrade_and_uses_autonomous_reader
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 149 filtered out; finished in 45.66s
+test tests::frontend_transition_urls_are_certified_and_require_revalidation
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 149 filtered out; finished in 64.92s
+
+Focused browser comparison
+Candidate landing harness: timeout at #open-source, section open, top 1738.515625, scrollY 0, viewport height 800.
+Predecessor focused reproduction: timeout at #open-source, section open, top 1738.515625, scrollY 0, viewport height 800.
+The broader predecessor browser harness also passed in a separate run.

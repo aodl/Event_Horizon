@@ -1,0 +1,54 @@
+Artifact revision 8d15abf64a1315ae4e017f03613c3f228aa13ef4
+Local verification revision de08071a8e165c575cc94cfdecd92462bcdba198
+
+Complete tracked delta from artifact revision to local verification revision
+M	MANIFEST.sha256
+M	tests/pocketic/src/inbound_poke.rs
+M	tests/pocketic/src/lib.rs
+M	tests/pocketic/src/pre_release.rs
+
+Identical git tree or blob object IDs at both revisions
+4e266fb3feced8cc3a9375e4ddfa5192040708a8  canisters/event-horizon
+0d89bfb9ad1fbd3e7c0905714fdab2cf348ba5ea  canisters/frontend
+aac2123618f1156385b1902b47404ec11264bc39  workers/icp-poke
+0facb98df1eb0bae6d48ffa9ad9929fdf8f60c16  Cargo.toml
+e4a6f47610bd36f8e5c76be40b0097dd4d467437  Cargo.lock
+01a060217f4e51d4a462365b6008f73f339533d9  package.json
+65ea3c958a98350ed3ba73dbc458325fab2a9f7f  package-lock.json
+9f274d6425b9792ae0a70cb0b96a29fd98ec6ed6  .npmrc
+f6602aef3de09973bd4a7e8f43387cd22966bbe5  .cargo
+8d90e9f7a8ecce2125e9ca0e2b16cc77a3d99dc8  .dockerignore
+9b911c3fd5bb9852b7e967346f64526887cac3d8  Dockerfile.repro
+ea53ad34ca5b2a8753839fefc4497a47b92690ee  SPEC.md
+d325276ead6550e56e8fa281a2adadc111d6df06  rust-toolchain.toml
+65d0d5be492b2c21c8a559d68de50affe254ad71  tools/audit-wasm.py
+b75cd41de39dd430edd94b6ebf8015ee2276c6de  tools/scripts/build-release
+9f590c0c9da3a5b29fa6df98646c0adeb6e1e80d  tools/scripts/docker-build
+e781236db80af80a22a03c3e0bb4a2fdbb167d8f  tools/scripts/verify-reproducible-artifacts
+63e829391b50654cc8e0f8f9a83f068004418af6  tools/scripts/lib/canonical-context.sh
+9b0e13191b1fa387444087a22076952236ddc294  tools/scripts/source-manifest
+
+Wasm build-info input SHA-256 checked against both git revisions
+f938c0e27d9277849b9082ca891ecf5337aeb02e0ea0bd121ea570c513646af9  Cargo.lock
+efde0c7753f843527dec735aab2d416c5b6c8873d393e5dfc4228d580af75bb9  SPEC.md
+0a88d9fab2ea28f211a14a4eee3cddfd5d0cee4040ec7f3ab9d7fd1d58397063  package-lock.json
+081815e5d42fd28c23c77fc1bba2c7c2fee495281ef9c1e04dc7091c56000679  rust-toolchain.toml
+24b9b0b2b7a765f691dbaec1a735d14ec79e599a6552cbec921b05d9bf6f8342  tools/scripts/build-release
+
+All worker build and installer input digests checked against both git revisions
+38321ed467462c9f301e001d70ed9b430c3003007bbbe1af5cd78ce3e30c2113  workers/icp-poke/package-lock.json
+9126084f1bb140e443179f1258d96a4136bb7d86f1e4fc9ec7e4f847fcee5f9b  workers/icp-poke/package.json
+db671e1a828bd42821d85c875c347992683024af4a2ad39029531c848d53b15d  workers/icp-poke/scripts/install-vps.sh
+6851cf2467554896b07246db8709e3e865111090e8c774284189b1c9dae14d27  workers/icp-poke/scripts/package.sh
+3f0aa94dd5720df5102749ff984666383d281433afdcae7eb62df55bf041d988  workers/icp-poke/scripts/run-service.mjs
+75d667e9523ce3da8705e344dac823d47b0d5c3addddd8eec58afeb7987c4369  workers/icp-poke/src/accounts.mjs
+906578929073d3a03a1b653bfadbfd671f8b2ac222395947572c6058575e1049  workers/icp-poke/src/config.mjs
+5c06ea582678633ac12a226fd3f2ffbd1a575a6bed93be93106766dc7a1eca6f  workers/icp-poke/src/core.mjs
+e89bf5dacf1f2125a2a0e92d79a8c925df530de5d70c0018f5de505abdd33199  workers/icp-poke/src/file-store.mjs
+fe4a22caaa11f3222d0969d10f4b142e2bb01719d028f5ed8554a4e0ce220395  workers/icp-poke/src/icp.mjs
+e936f56e65a78cee3068ba5c2bea901f319ad7f58e12fa99f5395fde6c96826c  workers/icp-poke/src/idl.mjs
+ce0aed1377390cca38e81997ce09244d63ccd85a99446f3c25cc2003969e08f6  workers/icp-poke/src/poll-loop.mjs
+8e99b5463ff59361a35c2fa6b8ed6bf49e40424114fca5b61c3d97156f8024af  workers/icp-poke/src/runtime.mjs
+f1adcbfe0a90a30a46e1de553463118ec6c2a6eff7a1b14dfd82f8332ce47677  workers/icp-poke/src/service-config.mjs
+741691065897587868a762a6673b1ba27c34bc5b741fe9c8b44bd268a5b049f8  workers/icp-poke/src/service.mjs
+0f94f588d52a92f6ec06ed8e9a3a238eeaccef2864272cd7a2065fb77c0b1136  workers/icp-poke/systemd/event-horizon-poke.service

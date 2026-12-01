@@ -1,0 +1,3 @@
+desktop 1440×1000: rendering, gap, keyboard copy, uint64 lookup, absence, pagination and scope passed
+mobile 390×844: rendering, gap, keyboard copy, uint64 lookup, absence, pagination and scope passed
+landscape 844×390: rendering, gap, keyboard copy, uint64 lookup, absence, pagination and scope passed
