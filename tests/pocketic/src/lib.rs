@@ -6654,9 +6654,11 @@ mod tests {
         assert!(env.state()?.cmc_state.contains("Idle"));
         assert_eq!(env.raw_balance()?, 94_991_000);
 
+        env.poll()?;
         env.fund()?;
         assert_eq!(env.accepted_with_memo(SURPLUS_TRANSFER_MEMO)?, 0);
-        assert_eq!(env.raw_balance()?, 0);
+        assert_eq!(env.accepted_with_memo(u64::from_be_bytes(*b"EHPROBE1"))?, 1);
+        assert_eq!(env.raw_balance()?, 1_680_001);
         Ok(())
     }
 
@@ -6682,8 +6684,10 @@ mod tests {
         assert_eq!(env.raw_balance()?, 50_000_000);
         assert_eq!(env.accepted_with_memo(SURPLUS_TRANSFER_MEMO)?, 1);
 
+        env.poll()?;
         env.fund()?;
-        assert_eq!(env.raw_balance()?, 0);
+        assert_eq!(env.accepted_with_memo(u64::from_be_bytes(*b"EHPROBE1"))?, 1);
+        assert_eq!(env.raw_balance()?, 1_680_001);
         assert_eq!(env.accepted_with_memo(SURPLUS_TRANSFER_MEMO)?, 2);
         Ok(())
     }
