@@ -820,7 +820,7 @@ async fn legacy_page(
         faucet,
         receiver,
         cmc,
-        ic_cdk::api::time(),
+        ic_cdk::api::time,
     );
     commit(s, true, end);
     if let Some(order) = shared_globals {

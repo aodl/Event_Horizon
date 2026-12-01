@@ -181,6 +181,13 @@ fn native_latency_survives_production_upgrade_and_uses_autonomous_reader() -> Re
     })?, None);
     let settle = || { for _ in 0..24 { pic.tick(); } };
     settle();
+    let stable_size = || {
+        pic.canister_status(backend, None)
+            .expect("local canister status")
+            .memory_metrics
+            .stable_memory_size
+    };
+    let original_stable_size = stable_size();
     let upgrade = || pic.upgrade_canister(backend, candidate.clone(), candid::encode_args(())?, None)
         .map_err(|error| anyhow!("latency upgrade: {error:?}"));
     upgrade()?;
@@ -237,11 +244,73 @@ fn native_latency_survives_production_upgrade_and_uses_autonomous_reader() -> Re
         candid::encode_args((0u64, 366u16))?).map_err(|error| anyhow!("history: {error:?}"))?)?;
     assert!(days.last().unwrap().partial);
     assert!(days.last().unwrap().utc_day > 0);
-    println!("local funded maintenance interval consumed {hourly_cycles} cycles");
+    println!(
+        "local cycle balance change before the funding callback settled: {hourly_cycles}; stable memory bytes before and after: {original_stable_size} -> {}",
+        stable_size(),
+    );
     worker_poke(&pic, backend, worker)?;
     upgrade()?;
     settle();
     assert_eq!(summary()?.rolling.count, 1);
     assert_eq!(balance()?, 390_000u64);
+    Ok(())
+}
+
+#[test]
+#[ignore = "exercises the generic raw ICP reader, archive recovery, and page commit in PocketIC"]
+fn native_latency_generic_archive_retry_commits_measurements_once() -> Result<()> {
+    #[derive(CandidType, Deserialize, Debug, PartialEq, Eq)]
+    enum Scope {
+        CanonicalIcp,
+        IcpAdmission,
+    }
+    #[derive(CandidType, Deserialize)]
+    struct Summary {
+        scope: Scope,
+        pending: bool,
+        rolling: Distribution,
+    }
+    #[derive(CandidType, Deserialize)]
+    struct Distribution {
+        count: u64,
+    }
+    let env = Env::new_two_ledgers()?;
+    env.set_scheduler_liquid_cycles_override(Some(40_000_000_000_000))?;
+    update::<_, ()>(&env.pic, env.event_horizon, "debug_start_schedulers", ())?;
+    for _ in 0..24 { env.pic.tick(); }
+    env.poll()?;
+    let read = || query::<_, Summary>(&env.pic, env.event_horizon, "get_latency_summary", ());
+    assert_eq!(read()?.scope, Scope::IcpAdmission);
+    let own = account_id(env.event_horizon, [0; 32]);
+    let external = account_id(Principal::self_authenticating(b"donor"), [0; 32]);
+    let contribution = env.append(external.clone(), own.clone(), 1, Some(b"EHPROBE1".to_vec()))?;
+    env.append_observed(external, own, 1, None)?;
+    env.set_balance(400_000)?;
+    env.fund()?;
+    assert!(read()?.pending);
+    assert_eq!(env.raw_balance()?, 390_000);
+    assert_eq!(env.accepted_with_memo(u64::from_be_bytes(*b"EHPROBE1"))?, 1);
+    env.append_account_admission(7, None, 1_000_000_000)?;
+    let archive = env.archive(env.ledger, contribution + 3)?;
+    env.set_abort_after_staged_admission(true)?;
+    env.poll()?;
+    let result = || query::<_, Option<candid::Reserved>>(
+        &env.pic, env.event_horizon, "get_demo_result", contribution,
+    );
+    assert!(result()?.is_none());
+    assert!(read()?.pending);
+    assert_eq!(env.state()?.admission_next_block, contribution);
+    env.set_abort_after_staged_admission(false)?;
+    update::<_, ()>(&env.pic, archive, "debug_set_archive_reply_limit", 3u64)?;
+    env.poll()?;
+    assert!(!read()?.pending);
+    assert_eq!(read()?.rolling.count, 1);
+    assert!(result()?.is_some());
+    assert!(env.subscription(7)?.is_some());
+    assert_eq!(env.state()?.admission_next_block, contribution + 3);
+    env.fund()?;
+    env.poll()?;
+    assert_eq!(read()?.rolling.count, 1);
+    assert_eq!(env.accepted_with_memo(u64::from_be_bytes(*b"EHPROBE1"))?, 1);
     Ok(())
 }

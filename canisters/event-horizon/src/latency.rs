@@ -356,10 +356,11 @@ pub(crate) fn commit_page(
     faucet: &[u8; 32],
     receiver: Principal,
     cmc: Principal,
-    now: u64,
+    commit_time: impl Fn() -> u64,
 ) {
     let mut demos = None;
     let mut refunds = None;
+    let mut timestamp_at_commit = None;
     for (id, block) in (start..).zip(blocks) {
         let Some(Operation::Transfer {
             from,
@@ -388,6 +389,7 @@ pub(crate) fn commit_page(
                     {
                         continue;
                     }
+                    let now = *timestamp_at_commit.get_or_insert_with(&commit_time);
                     let Some(latency_ns) = now.checked_sub(pending.submitted_at_ns) else {
                         continue;
                     };
@@ -421,6 +423,7 @@ pub(crate) fn commit_page(
             {
                 continue;
             }
+            let now = *timestamp_at_commit.get_or_insert_with(&commit_time);
             let timestamp = block.timestamp.timestamp_nanos;
             let recent = demos.get_or_insert_with(std::collections::VecDeque::new);
             recent.push_back(DemoResult {
@@ -479,7 +482,7 @@ mod tests {
             &[2; 32],
             Principal::anonymous(),
             Principal::management_canister(),
-            now,
+            || now,
         );
     }
 
