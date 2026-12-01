@@ -7,8 +7,8 @@
   <title>ICP processing latency · Event Horizon</title>
   <link rel="canonical" href="https://www.event-horizon-icp.com/latency">
   <link rel="icon" href="/favicon.ico?v=1">
-  <link rel="stylesheet" href="/styles.css?v=11">
-  <script src="/app.bundle.js?v=4" defer></script>
+  <link rel="stylesheet" href="/styles.css?v=12">
+  <script src="/app.bundle.js?v=5" defer></script>
 </head>
 <body>
 <main id="latency-page" class="latency-page">
@@ -34,14 +34,14 @@
     </div>
     <p id="latency-period" role="status"></p>
     <figure>
-      <figcaption>Scheduled daily average and minimum–maximum range</figcaption>
+      <figcaption><span class="chart-key-average">Daily average</span> <span class="chart-key-range">Minimum–maximum range</span></figcaption>
       <div id="latency-chart"></div>
     </figure>
     <figure>
-      <figcaption>Last reported configured cadence each day · Reserve Protection at bottom, Continuous at top</figcaption>
+      <figcaption>Daily snapshots of configured cadence</figcaption>
       <div id="cadence-chart"></div>
     </figure>
-    <p>Gaps indicate unavailable measurements. A ring marks the partial UTC day.</p>
+    <p>Gaps indicate unavailable measurements. A ring marks the partial UTC day. Cadence dots show the last reported setting for each day.</p>
     <details>
       <summary>Daily data table</summary>
       <div class="latency-table" tabindex="0" aria-label="Scrollable daily data">
@@ -57,7 +57,7 @@
     <p>Use your existing ICP wallet to transfer a tiny amount to the verified default account below. Contributions are voluntary and non-refundable. They enter the backend's ordinary funding pool under its funding and surplus policy. A contribution creates no subscription.</p>
     <div class="latency-controls">
       <code id="latency-account"></code>
-      <button type="button" id="latency-copy">Copy account</button>
+      <button type="button" id="latency-copy" disabled>Copy account</button>
     </div>
     <p id="latency-copy-status" role="status"></p>
     <p id="latency-fee"></p>

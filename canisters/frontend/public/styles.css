@@ -882,9 +882,14 @@ footer p { margin: 0; font-size: .65rem; letter-spacing: .14em; text-transform: 
 .latency-page button:disabled { opacity: .45; cursor: default; }
 .latency-page figure { margin: 1rem 0; }
 .latency-page figcaption { color: var(--paper-muted); }
-.latency-page svg { display: block; width: 100%; height: auto; }
-.latency-page .chart-axis { stroke: var(--line-strong); }
-.latency-page .chart-line, .latency-page .chart-partial { stroke: var(--ember); }
+.latency-page svg { display: block; width: 100%; max-width: 38rem; height: auto; }
+.latency-page .chart-label { fill: var(--paper-muted); font-family: system-ui, sans-serif; font-size: 13px; font-variant-numeric: tabular-nums; }
+.latency-page .chart-key-average, .latency-page .chart-key-range { display: inline-block; margin-right: .8rem; }
+.latency-page .chart-key-average::before, .latency-page .chart-key-range::before { content: ""; display: inline-block; margin-right: .4rem; vertical-align: middle; }
+.latency-page .chart-key-average::before { width: .6em; height: .6em; border-radius: 50%; background: var(--ember); }
+.latency-page .chart-key-range::before { width: 2px; height: .9em; background: var(--paper-muted); }
+.latency-page .chart-axis { stroke: var(--line-strong); opacity: .65; }
+.latency-page .chart-line, .latency-page .chart-partial { stroke: var(--ember); stroke-width: 1.5; }
 .latency-page .chart-range { stroke: var(--paper-muted); }
 .latency-page .chart-point { fill: var(--ember); }
 .latency-page .chart-partial { fill: var(--space); }

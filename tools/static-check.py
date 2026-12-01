@@ -271,8 +271,8 @@ assert 'path: ".well-known/ic-domains".to_string()' in frontend
 assert 'content_type: Some("text/plain; charset=utf-8".to_string())' in frontend
 assert 'path: "og/event-horizon-preview-v1.jpg".to_string()' in frontend
 assert 'content_type: Some("image/jpeg".to_string())' in frontend
-assert 'styles.css?v=11' in frontend_index
-assert 'app.bundle.js?v=4' in frontend_index
+assert 'styles.css?v=12' in frontend_index
+assert 'app.bundle.js?v=5' in frontend_index
 assert 'id="ledger-count"' in frontend_index
 assert 'id="ledger-rate"' in frontend_index
 assert 'id="ledger-rate-description"' in frontend_index

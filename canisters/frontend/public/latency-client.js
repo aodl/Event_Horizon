@@ -1,6 +1,21 @@
 import {Actor, HttpAgent} from '@icp-sdk/core/agent';
+import {getCrc32, Principal} from '@icp-sdk/core/principal';
+import {sha224} from '@noble/hashes/sha2.js';
+import {bytesToHex, concatBytes} from '@noble/hashes/utils.js';
 import {backendIdlFactory, ICP_API_HOST} from './pricing-client.js';
 import {ConfigurationMismatchError, verifyInstanceConfiguration} from './instance-view.js';
+
+const accountDomain = new TextEncoder().encode('\x0aaccount-id');
+const zeroSubaccount = new Uint8Array(32);
+
+// The pinned ICP SDK already brings in @noble/hashes through package-lock.json.
+export function deriveDefaultAccount(backendCanisterId) {
+  const owner = Principal.fromText(backendCanisterId).toUint8Array();
+  const digest = sha224(concatBytes(accountDomain, owner, zeroSubaccount));
+  const checksum = new Uint8Array(4);
+  new DataView(checksum.buffer).setUint32(0, getCrc32(digest));
+  return bytesToHex(concatBytes(checksum, digest));
+}
 
 export function createLatencyClient({
   createAgent = options => HttpAgent.create(options),

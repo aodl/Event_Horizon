@@ -1,9 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {Principal} from '@icp-sdk/core/principal';
-import {createLatencyClient} from '../public/latency-client.js';
-import {formatCadence, formatLatency, initHomeLatency, parseBlockIndex} from '../public/latency-view.js';
+import {createLatencyClient, deriveDefaultAccount} from '../public/latency-client.js';
+import {formatCadence, formatLatency, initHomeLatency, initLatencyPage, parseBlockIndex} from '../public/latency-view.js';
 import {INSTANCES} from '../public/instances.js';
+import {canonicalAccount, canonicalBackend, genericAccount, genericBackend} from './latency-accounts.mjs';
 
 const entry = INSTANCES[0];
 const icp = Principal.fromText(entry.observedLedgerCanisterId);
@@ -46,7 +47,7 @@ test('home summary retires late replies and suspends work while hidden', async (
   const timers = new Map();
   let nextTimer = 0;
   const win = {setTimeout:fn => { timers.set(++nextTimer, fn); return nextTimer; }, clearTimeout:id => timers.delete(id)};
-  const summary = {scope:{CanonicalIcp:null}, default_account:'0'.repeat(64), rolling:{count:1n, mean_ns:[3n], minimum_ns:[3n], maximum_ns:[3n]},
+  const summary = {scope:{CanonicalIcp:null}, default_account:canonicalAccount, rolling:{count:1n, mean_ns:[3n], minimum_ns:[3n], maximum_ns:[3n]},
     latest_success_ns:[1n], cadence:{mode:{Continuous:null}, delay_seconds:[0n]}};
   const home = initHomeLatency(doc, win, (selected, signal, action) => new Promise(resolve => {
     calls.push({selected, signal, complete:() => resolve(action({get_latency_summary:async () => summary}, true))});
@@ -67,4 +68,108 @@ test('home summary retires late replies and suspends work while hidden', async (
   assert.equal(timers.size, 1);
   home.dispose();
   assert.equal(timers.size, 0);
+});
+
+test('derives the canonical reference and independent generic zero-subaccount identifiers', () => {
+  assert.equal(deriveDefaultAccount(canonicalBackend), canonicalAccount);
+  assert.equal(deriveDefaultAccount(genericBackend), genericAccount);
+});
+
+test('detail clears unverified accounts and ignores a late summary from another selection', async () => {
+  const elements = new Map();
+  const element = () => ({
+    handlers: new Map(), append() {}, replaceChildren() {}, setAttribute() {},
+    addEventListener(name, handler) { this.handlers.set(name, handler); },
+  });
+  const doc = {
+    hidden: false, createElement: element, createElementNS: element, addEventListener() {},
+    getElementById(id) {
+      if (!elements.has(id)) elements.set(id, element());
+      return elements.get(id);
+    },
+  };
+  const get = id => doc.getElementById(id);
+  get('latency-range').value = '30';
+  const clipboard = [];
+  const timers = new Map();
+  let nextTimer = 0;
+  const win = {
+    location: {search:'?instance=icp'}, addEventListener() {},
+    navigator: {clipboard: {writeText: async account => clipboard.push(account)}},
+    setTimeout: fn => { timers.set(++nextTimer, fn); return nextTimer; },
+    clearTimeout: id => timers.delete(id),
+  };
+  const scope = canonical => canonical ? {CanonicalIcp:null} : {IcpAdmission:null};
+  const calls = [];
+  let historyCalls = 0;
+  const flush = () => new Promise(resolve => setImmediate(resolve));
+  const select = get('latency-instance');
+  const copy = get('latency-copy');
+  const account = get('latency-account');
+  const clickCopy = () => copy.handlers.get('click')();
+  initLatencyPage(doc, win, {
+    instances: [entry, {...entry, id:'generic', backendCanisterId:genericBackend}],
+    query: (selected, signal, action) => {
+      const canonical = selected.id === 'icp';
+      return action({
+        get_latency_history: async () => { historyCalls++; return []; },
+        get_latency_summary: () => new Promise(resolve => {
+          calls.push({
+            signal,
+            complete: (address, latest = []) => resolve({
+              scope: scope(canonical), default_account:address, pending:false,
+              latest_success_ns:latest, latest_attempt_ns:[], last_skip:[], last_unmeasured:[], fee:[],
+              rolling:{count:0n, mean_ns:[], minimum_ns:[], maximum_ns:[]},
+              cadence:{mode:{Continuous:null}, delay_seconds:[0n]},
+            }),
+          });
+        }),
+      }, canonical);
+    },
+  });
+  const refresh = () => [...timers.values()][0]();
+  assert.equal(copy.disabled, true);
+  calls[0].complete(canonicalAccount);
+  await flush();
+  assert.equal(account.textContent, canonicalAccount);
+  assert.equal(copy.disabled, false);
+  assert.equal(historyCalls, 1);
+  await clickCopy();
+  assert.deepEqual(clipboard, [canonicalAccount]);
+
+  refresh();
+  calls[1].complete(canonicalAccount);
+  await flush();
+  assert.equal(historyCalls, 1);
+  refresh();
+  calls[2].complete(canonicalAccount, [2n]);
+  await flush();
+  assert.equal(historyCalls, 2);
+  get('latency-older').handlers.get('click')();
+  await flush();
+  refresh();
+  calls[3].complete(canonicalAccount, [3n]);
+  await flush();
+  assert.equal(historyCalls, 3);
+  assert.equal(get('latency-newer').disabled, false);
+
+  refresh();
+  select.value = 'generic';
+  select.handlers.get('change')();
+  assert.equal(calls[4].signal.aborted, true);
+  assert.equal(account.textContent, '');
+  await clickCopy();
+  calls[5].complete(genericAccount);
+  await flush();
+  calls[4].complete(canonicalAccount);
+  await flush();
+  assert.equal(account.textContent, genericAccount);
+  refresh();
+  calls[6].complete(canonicalAccount);
+  await flush();
+  assert.match(get('latency-rollup').textContent, /Configuration mismatch/);
+  assert.equal(account.textContent, '');
+  assert.equal(copy.disabled, true);
+  await clickCopy();
+  assert.deepEqual(clipboard, [canonicalAccount]);
 });

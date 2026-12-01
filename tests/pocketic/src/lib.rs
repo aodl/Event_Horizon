@@ -8882,7 +8882,10 @@ mod tests {
     #[test]
     #[ignore = "builds wasm and runs PocketIC"]
     fn frontend_transition_urls_are_certified_and_require_revalidation() -> Result<()> {
-        let frontend_wasm = wasm(&FRONTEND_WASM, "event-horizon-frontend", None)?;
+        let frontend_wasm = match std::env::var_os("EH_TEST_FRONTEND_WASM") {
+            Some(path) => std::fs::read(path)?,
+            None => wasm(&FRONTEND_WASM, "event-horizon-frontend", None)?,
+        };
         let pic = PocketIcBuilder::new().with_application_subnet().build();
         let id = pic.create_canister();
         pic.add_cycles(id, 200_000_000_000_000);
@@ -8916,8 +8919,8 @@ mod tests {
                 && value.contains("frame-ancestors 'none'")
         }));
         let html = String::from_utf8(index.body)?;
-        assert!(html.contains("styles.css?v=11"));
-        assert!(html.contains("app.bundle.js?v=4"));
+        assert!(html.contains("styles.css?v=12"));
+        assert!(html.contains("app.bundle.js?v=5"));
         assert!(html.contains("id=\"ledger-count\""));
         assert!(html.contains("id=\"ledger-rate\""));
         assert!(html.contains("id=\"ledger-rate-description\""));
@@ -8978,11 +8981,11 @@ mod tests {
 
         for (url, source) in [
             (
-                "/styles.css?v=11",
+                "/styles.css?v=12",
                 workspace_root()?.join("canisters/frontend/public/styles.css"),
             ),
             (
-                "/app.bundle.js?v=4",
+                "/app.bundle.js?v=5",
                 workspace_root()?.join("canisters/frontend/public/app.bundle.js"),
             ),
         ] {
