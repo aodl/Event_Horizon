@@ -606,7 +606,7 @@ mod tests {
         let today = 30_000;
         let first = retained_start(today);
         assert_eq!(today - first + 1, 7_305);
-        for day in first - 2..=first + 400 {
+        for day in first - 2..=today {
             state::update_measurement_day(day, PollingMode::Fast, |_| {});
         }
         let rows = history(today * DAY_NS, 0, u16::MAX);
@@ -618,7 +618,25 @@ mod tests {
         assert!(history(today * DAY_NS, 0, 0).is_empty());
         maintain(today * DAY_NS);
         assert!(state::measurement_history(0..=first - 1, 2).is_empty());
+        assert_eq!(
+            state::measurement_history(first..=today, usize::MAX).len(),
+            RETAINED_DAYS as usize
+        );
         assert!(history(today * DAY_NS, today, 1)[0].partial);
+    }
+
+    #[test]
+    fn leap_day_has_its_own_utc_aggregate() {
+        let before_leap_day = 1_709_078_400 * 1_000_000_000;
+        for day in 0..3 {
+            maintain(before_leap_day + day * DAY_NS);
+        }
+        let rows = history(before_leap_day + 2 * DAY_NS, 0, 3);
+        assert_eq!(rows.len(), 3);
+        assert_eq!(rows[1].utc_day, rows[0].utc_day + 1);
+        assert_eq!(rows[2].utc_day, rows[1].utc_day + 1);
+        assert!(rows[2].partial);
+        assert!(rows[..2].iter().all(|row| !row.partial));
     }
 
     #[test]

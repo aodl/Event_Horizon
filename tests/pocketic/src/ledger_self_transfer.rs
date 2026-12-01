@@ -174,10 +174,13 @@ fn native_latency_survives_production_upgrade_and_uses_autonomous_reader() -> Re
     let donor = Principal::self_authenticating(b"local demonstration donor");
     install_official_latency_ledger(&pic, ledger, donor, 2_000_000)?;
     let backend = pic.create_canister();
-    let worker = Principal::self_authenticating(b"prepared local worker");
+    let workers = [
+        Principal::self_authenticating(b"prepared local worker one"),
+        Principal::self_authenticating(b"prepared local worker two"),
+    ];
     pic.add_cycles(backend, 40_000_000_000_000);
     pic.install_canister(backend, predecessor.to_vec(), encode_one(WorkerInitArgs {
-        observed_ledger: ledger, allowed_poke_callers: Some(vec![worker]),
+        observed_ledger: ledger, allowed_poke_callers: Some(workers.to_vec()),
     })?, None);
     let settle = || { for _ in 0..24 { pic.tick(); } };
     settle();
@@ -248,11 +251,21 @@ fn native_latency_survives_production_upgrade_and_uses_autonomous_reader() -> Re
         "local cycle balance change before the funding callback settled: {hourly_cycles}; stable memory bytes before and after: {original_stable_size} -> {}",
         stable_size(),
     );
-    worker_poke(&pic, backend, worker)?;
+    // Recovery after several missed hours submits once. With no upgrade or
+    // worker wake, the normal autonomous poll must process the new block.
+    pic.advance_time(Duration::from_secs(3 * 3_600 + 2));
+    settle();
+    pic.advance_time(Duration::from_secs(15));
+    settle();
+    assert_eq!(summary()?.rolling.count, 2);
+    assert_eq!(balance()?, 380_000u64);
+    for worker in workers {
+        worker_poke(&pic, backend, worker)?;
+    }
     upgrade()?;
     settle();
-    assert_eq!(summary()?.rolling.count, 1);
-    assert_eq!(balance()?, 390_000u64);
+    assert_eq!(summary()?.rolling.count, 2);
+    assert_eq!(balance()?, 380_000u64);
     Ok(())
 }
 
