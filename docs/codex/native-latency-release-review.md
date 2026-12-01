@@ -80,14 +80,14 @@ The original complete PocketIC runner reported 147 passes and three failures
 across 150 discovered cases. All three passed on focused reruns. The three
 additional historical matrix cases split into separate test processes also
 passed, bringing the reconciled result to 153 of 153 current cases. The timeout
-override below only affects the local test server's hard lifetime. The older
+overrides below affected the local PocketIC server only. The older
 historical matrix was split after connection failures under load, including
 PocketIC termination around its default 600-second limit. Its four sets of
 state and financial assertions were retained.
 
 | PocketIC case | Original failure and cause | Passing rerun and changes |
 | --- | --- | --- |
-| `canonical_worker_pokes_follow_the_pinned_boundary_without_overlapping` | The observed cursor was 6 with an expected 5. The funded branch had a measurement transfer in addition to the CMC transfer. | Passed after counting both blocks and asserting the probe memo. The pinned-boundary, notification and no-overlap checks were retained. The focused run used the frozen candidate debug Wasm and a 1,800-second local server lifetime. The existing interleaving Historian fixture was used. An earlier diagnostic run with a substituted ungated fixture failed to observe the Historian gate and is excluded from the passing receipt. |
+| `canonical_worker_pokes_follow_the_pinned_boundary_without_overlapping` | The observed cursor was 6 with an expected 5. The funded branch had a measurement transfer in addition to the CMC transfer. | Passed after counting both blocks and asserting the probe memo. The pinned-boundary, notification and no-overlap checks were retained. The focused run used the frozen candidate debug Wasm, the existing interleaving Historian fixture and a 300-second server idle timeout. The hard lifetime stayed at its 600-second default. An earlier diagnostic run with a substituted ungated fixture failed to observe the Historian gate and is excluded from the passing receipt. |
 | `reviewed_production_baseline_upgrade_icp` | A `debug_state` query trapped with `heap out of bounds`. The case uses a historical debug build for seeding and inspection around production-module upgrades. The original log identifies the query but does not distinguish which inspection failed. The cause remains unconfirmed. | Passed with the exact canonical candidate Wasm in place of the locally compiled candidate, frozen mock inputs and a 1,800-second local server lifetime. The test source, assertions and historical inspector stayed unchanged. |
 | `cycles_falling_after_planning_cancel_surplus_and_reclassify_later` | The test expected a zero final balance and observed 1,680,001 e8s, the intended measurement float after pending funding settled. | Passed after explicitly polling before the last funding pass, asserting one measurement transfer and asserting the exact float. The surplus cancellation and earlier balance assertions were retained. The rerun used the frozen candidate debug Wasm, frozen mock inputs and 1,800-second local server lifetime. The companion fresh-ICP reclassification test was updated for the same expected float and also passed. |
 
