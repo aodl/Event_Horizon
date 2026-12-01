@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>ICP processing latency · Event Horizon</title>
+  <link rel="canonical" href="https://www.event-horizon-icp.com/latency">
+  <link rel="icon" href="/favicon.ico?v=1">
+  <link rel="stylesheet" href="/styles.css?v=12">
+  <script src="/app.bundle.js?v=5" defer></script>
+</head>
+<body>
+<main id="latency-page" class="latency-page">
+  <header class="latency-intro">
+    <a href="/">← Event Horizon</a>
+    <h1>ICP processing latency</h1>
+    <label class="latency-field">Instance <select id="latency-instance"></select></label>
+  </header>
+  <section class="latency-section" aria-labelledby="latency-scheduled">
+    <h2 id="latency-scheduled">Scheduled measurements</h2>
+    <p id="latency-rollup" class="latency-reading" role="status">Measurements require a verified backend.</p>
+    <p id="latency-freshness"></p>
+    <p id="latency-attempt"></p>
+    <p>Measurement scope <strong id="latency-scope"></strong></p>
+    <p>Configured autonomous fallback <strong id="latency-fallback"></strong></p>
+  </section>
+  <section class="latency-section" aria-labelledby="latency-history-title">
+    <h2 id="latency-history-title">Daily history</h2>
+    <div class="latency-controls">
+      <label class="latency-field">Range <select id="latency-range"><option value="30">30 days</option><option value="90">90 days</option><option value="365">One year</option></select></label>
+      <button type="button" id="latency-older">Older</button>
+      <button type="button" id="latency-newer">Newer</button>
+    </div>
+    <p id="latency-period" role="status"></p>
+    <figure>
+      <figcaption><span class="chart-key-average">Daily average</span> <span class="chart-key-range">Minimum–maximum range</span></figcaption>
+      <div id="latency-chart"></div>
+    </figure>
+    <figure>
+      <figcaption>Daily snapshots of configured cadence</figcaption>
+      <div id="cadence-chart"></div>
+    </figure>
+    <p>Gaps indicate unavailable measurements. A ring marks the partial UTC day. Cadence dots show the last reported setting for each day.</p>
+    <details>
+      <summary>Daily data table</summary>
+      <div class="latency-table" tabindex="0" aria-label="Scrollable daily data">
+        <table>
+          <thead><tr><th scope="col">UTC day</th><th scope="col">Samples</th><th scope="col">Average</th><th scope="col">Min</th><th scope="col">Max</th><th scope="col">Configured cadence</th></tr></thead>
+          <tbody id="latency-history-rows"></tbody>
+        </table>
+      </div>
+    </details>
+  </section>
+  <section id="latency-demonstration" class="latency-section" aria-labelledby="latency-demo-title" hidden>
+    <h2 id="latency-demo-title">Try it with an ICP contribution</h2>
+    <p>Use your existing ICP wallet to transfer a tiny amount to the verified default account below. Contributions are voluntary and non-refundable. They enter the backend's ordinary funding pool under its funding and surplus policy. A contribution creates no subscription.</p>
+    <div class="latency-controls">
+      <code id="latency-account"></code>
+      <button type="button" id="latency-copy" disabled>Copy account</button>
+    </div>
+    <p id="latency-copy-status" role="status"></p>
+    <p id="latency-fee"></p>
+    <form id="latency-lookup" class="latency-controls">
+      <label class="latency-field">ICP Ledger block index <input id="latency-block" inputmode="numeric" autocomplete="off" maxlength="20" required></label>
+      <button type="submit">Look up result</button>
+    </form>
+    <p id="latency-result" role="status"></p>
+  </section>
+  <section class="latency-section" aria-labelledby="latency-method">
+    <h2 id="latency-method">How it is measured</h2>
+    <p>When funding and cycles allow, Event Horizon sends one small ICP transfer to itself in an hourly funding pass. Scheduled latency measures time from submission to the committed reader page. It includes ledger acceptance, wake or timer delay, and scanning. Subscriber callbacks and which worker caused a wake are outside this measurement.</p>
+    <p>Contribution results use the Ledger's recorded block timestamp and Event Horizon's processing timestamp. Differences between canister clocks make the delay approximate. A negative difference is shown as unavailable.</p>
+    <p>Generic instances measure their raw ICP admission and funding reader. Their configured fallback applies to the separate observed-token reader, while ICP admission follows its own pacing and reserve gates.</p>
+    <p>Configured delay is an intentional scheduler wait. Actual intervals also depend on execution and network conditions. Daily aggregates are retained for approximately 20 years. The page is certified as a static asset. The live measurement queries are separate.</p>
+  </section>
+</main>
+</body>
+</html>

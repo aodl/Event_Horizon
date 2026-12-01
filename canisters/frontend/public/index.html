@@ -24,7 +24,7 @@
   <meta name="twitter:image" content="https://www.event-horizon-icp.com/og/event-horizon-preview-v1.jpg">
   <meta name="twitter:image:alt" content="Event Horizon: a luminous black hole and accretion disk, with the EVH mark, a small planet silhouette and an ICP Ledger transaction snapshot.">
   <link rel="icon" href="/favicon.ico?v=1">
-  <link rel="stylesheet" href="styles.css?v=10">
+  <link rel="stylesheet" href="styles.css?v=12">
 </head>
 <body>
   <a class="skip-link" href="#main-content">Skip to content</a>
@@ -185,6 +185,8 @@
                 <p><span id="operating-mode-label">Polling tier</span> · <span id="operating-delay">—</span></p>
                 <progress id="operating-progress" max="100" value="0" aria-label="Balance toward the next tier entry threshold" hidden></progress>
                 <p id="operating-next">Operating status requires JavaScript and public canister status/logs.</p>
+                <p id="latency-compact" class="operating-status__note" aria-live="polite">Scheduled ICP processing latency unavailable.</p>
+                <p class="operating-status__note"><a id="latency-detail-link" href="/latency">Latency history and demonstration</a></p>
                 <p id="operating-checked" class="operating-status__note"></p>
                 <p class="operating-status__note">T = one trillion cycles. Polling uses liquid cycles and hysteresis; the total balance may differ. A reported tier is not proof of a completed poll or notification delivery.</p>
               </section>
@@ -361,6 +363,6 @@
     </div>
   </dialog>
   <noscript><p class="subnet-fallback"><a href="https://dashboard.internetcomputer.org/network/subnet/pzp6e-ekpqk-3c5x7-2h6so-njoeq-mt45d-h3h6c-q3mxf-vpeq5-fk5o7-yae" target="_blank" rel="noopener noreferrer">View Event Horizon’s subnet on ICP Dashboard</a>.</p></noscript>
-  <script src="app.bundle.js?v=3"></script>
+  <script src="app.bundle.js?v=5"></script>
 </body>
 </html>

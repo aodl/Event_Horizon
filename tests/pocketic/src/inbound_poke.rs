@@ -301,7 +301,13 @@ fn canonical_worker_pokes_follow_the_pinned_boundary_without_overlapping() -> Re
                 )
             })?;
         }
-        let caught_up = late + 1 + u64::from(start_with_poke);
+        // The funded window adds the scheduled self-transfer and CMC transfer.
+        // Both belong to the follow-up scan, beyond the in-flight pinned tip.
+        assert_eq!(
+            env.accepted_with_memo(u64::from_be_bytes(*b"EHPROBE1"))?,
+            u64::from(start_with_poke)
+        );
+        let caught_up = late + 1 + 2 * u64::from(start_with_poke);
         assert!(env.scheduler_lane_counts("funding")?[0] >= 1);
         assert!(env.scheduler_lane_counts("pricing")?[0] >= 1);
         assert_eq!(env.scheduler_lane_counts("poll")?, [2, 0]);

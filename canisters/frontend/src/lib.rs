@@ -73,6 +73,14 @@ fn certify_all_assets() {
             encodings: vec![],
         },
         AssetConfig::File {
+            path: "latency.html".to_string(),
+            content_type: Some("text/html".to_string()),
+            headers: headers(NO_CACHE, PAGE_CSP),
+            fallback_for: vec![],
+            aliased_by: vec!["/latency".to_string()],
+            encodings: vec![],
+        },
+        AssetConfig::File {
             path: "404.html".to_string(),
             content_type: Some("text/html".to_string()),
             headers: headers(NO_CACHE, PAGE_CSP),

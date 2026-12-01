@@ -143,7 +143,7 @@ prevents subsequent policy changes.
 
 ## Production surface and state
 
-The production application surface contains the read-only `get_instance`, `get_pricing`, and `preview_subscription` queries and the authenticated `poke : () -> ();` update. A canonical wake requests the existing guarded poll and a generic wake requests paced admission. Acknowledgment means accepted or coalesced. It does not report reconciliation or delivery. Debug/test methods are built only with the test feature and are absent from canonical production Wasm.
+The production application surface contains the read-only `get_instance`, `get_pricing`, `preview_subscription`, `get_latency_summary`, `get_latency_history` and `get_demo_result` queries and the authenticated `poke : () -> ();` update. A canonical wake requests the existing guarded poll and a generic wake requests paced admission. Acknowledgment means accepted or coalesced. It does not report reconciliation or delivery. Debug/test methods are built only with the test feature and are absent from canonical production Wasm.
 
 Stable state holds immutable instance/profile data, reader cursors, subscriptions, pricing history, and funding recovery state. Schema evolution is additive and covered by upgrade scenarios. The canonical production Wasm deliberately remains separate from debug/test Wasms.
 

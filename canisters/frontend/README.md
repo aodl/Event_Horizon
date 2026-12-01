@@ -505,3 +505,9 @@ subscriptions, these upgrades and observation are independent of Jupiter's
 schedule. External alias, funding/admission and receiver compatibility are
 required before funded subscription activation. Retain backend controller access
 until the separate, stricter controller-removal requirements are satisfied.
+
+The certified `/latency` page reads the selected verified backend's scheduled
+ICP processing measurements and configured fallback cadence. It offers
+bounded daily history and read-only lookup of a demonstration transfer by
+ledger block index. Runtime query results are distinct from certified static
+assets. See [native latency operations](../../docs/operations/native-latency.md).

@@ -6654,9 +6654,11 @@ mod tests {
         assert!(env.state()?.cmc_state.contains("Idle"));
         assert_eq!(env.raw_balance()?, 94_991_000);
 
+        env.poll()?;
         env.fund()?;
         assert_eq!(env.accepted_with_memo(SURPLUS_TRANSFER_MEMO)?, 0);
-        assert_eq!(env.raw_balance()?, 0);
+        assert_eq!(env.accepted_with_memo(u64::from_be_bytes(*b"EHPROBE1"))?, 1);
+        assert_eq!(env.raw_balance()?, 1_680_001);
         Ok(())
     }
 
@@ -6682,8 +6684,10 @@ mod tests {
         assert_eq!(env.raw_balance()?, 50_000_000);
         assert_eq!(env.accepted_with_memo(SURPLUS_TRANSFER_MEMO)?, 1);
 
+        env.poll()?;
         env.fund()?;
-        assert_eq!(env.raw_balance()?, 0);
+        assert_eq!(env.accepted_with_memo(u64::from_be_bytes(*b"EHPROBE1"))?, 1);
+        assert_eq!(env.raw_balance()?, 1_680_001);
         assert_eq!(env.accepted_with_memo(SURPLUS_TRANSFER_MEMO)?, 2);
         Ok(())
     }
@@ -8878,7 +8882,10 @@ mod tests {
     #[test]
     #[ignore = "builds wasm and runs PocketIC"]
     fn frontend_transition_urls_are_certified_and_require_revalidation() -> Result<()> {
-        let frontend_wasm = wasm(&FRONTEND_WASM, "event-horizon-frontend", None)?;
+        let frontend_wasm = match std::env::var_os("EH_TEST_FRONTEND_WASM") {
+            Some(path) => std::fs::read(path)?,
+            None => wasm(&FRONTEND_WASM, "event-horizon-frontend", None)?,
+        };
         let pic = PocketIcBuilder::new().with_application_subnet().build();
         let id = pic.create_canister();
         pic.add_cycles(id, 200_000_000_000_000);
@@ -8912,8 +8919,8 @@ mod tests {
                 && value.contains("frame-ancestors 'none'")
         }));
         let html = String::from_utf8(index.body)?;
-        assert!(html.contains("styles.css?v=10"));
-        assert!(html.contains("app.bundle.js?v=3"));
+        assert!(html.contains("styles.css?v=12"));
+        assert!(html.contains("app.bundle.js?v=5"));
         assert!(html.contains("id=\"ledger-count\""));
         assert!(html.contains("id=\"ledger-rate\""));
         assert!(html.contains("id=\"ledger-rate-description\""));
@@ -8974,11 +8981,11 @@ mod tests {
 
         for (url, source) in [
             (
-                "/styles.css?v=10",
+                "/styles.css?v=12",
                 workspace_root()?.join("canisters/frontend/public/styles.css"),
             ),
             (
-                "/app.bundle.js?v=3",
+                "/app.bundle.js?v=5",
                 workspace_root()?.join("canisters/frontend/public/app.bundle.js"),
             ),
         ] {
@@ -8995,10 +9002,26 @@ mod tests {
 
         // The old URLs may still be present in an existing browser cache. New HTML no
         // longer references them, while the transition URLs are certified and revalidated.
+        for url in ["/latency", "/latency.html"] {
+            let response = request(url)?;
+            assert_eq!(response.status_code, 200);
+            assert_eq!(
+                response.body,
+                std::fs::read(workspace_root()?.join("canisters/frontend/public/latency.html"))?
+            );
+            assert!(response.headers.iter().any(|(name, value)| {
+                name.eq_ignore_ascii_case("ic-certificate") && !value.is_empty()
+            }));
+            assert!(response.headers.iter().any(|(name, value)| {
+                name.eq_ignore_ascii_case("content-security-policy")
+                    && value.contains("frame-ancestors 'none'")
+            }));
+        }
         assert_eq!(request("/styles.css")?.status_code, 200);
         assert_eq!(request("/app.bundle.js")?.status_code, 200);
         Ok(())
     }
     include!("cycle_optimisation.rs");
     include!("inbound_poke.rs");
+    include!("ledger_self_transfer.rs");
 }

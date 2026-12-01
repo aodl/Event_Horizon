@@ -25,9 +25,37 @@ type InitArgs = record {
   icp_admission_notifier : opt principal;
   allowed_poke_callers : opt vec principal;
 };
+type LatencyMode = variant { ReserveProtection; Economy; Standard; Fast; VeryFast; Continuous };
+type LatencyCadence = record { mode : LatencyMode; delay_seconds : opt nat64 };
+type LatencyDistribution = record {
+  count : nat64; sum_ns : nat; minimum_ns : opt nat64; maximum_ns : opt nat64; mean_ns : opt nat64;
+};
+type LatencySkip = variant {
+  FundingRecovery; BalanceUnavailable; FeeUnavailable; FeeOutsideBudget; InsufficientCycles;
+  InsufficientIcp; ReaderStarting; PendingMeasurement;
+};
+type LatencySummary = record {
+  scope : variant { CanonicalIcp; IcpAdmission }; default_account : text;
+  rolling : LatencyDistribution; latest_success_ns : opt nat64; latest_attempt_ns : opt nat64;
+  pending : bool; last_skip : opt record { at_ns : nat64; reason : LatencySkip };
+  last_unmeasured : opt record { at_ns : nat64; reason : variant { ObservationExpired; LedgerRejected } };
+  fee : opt record { e8s : nat64; observed_at_ns : nat64 }; cadence : LatencyCadence;
+};
+type LatencyHistoryDay = record {
+  utc_day : nat64; partial : bool; measurement : record {
+    distribution : LatencyDistribution; cadence : LatencyCadence; skipped : nat64;
+    unmeasured : nat64; schema_version : nat16;
+  };
+};
+type DemoResult = record {
+  block_index : nat64; block_timestamp_ns : nat64; processed_at_ns : nat64; observed_delay_ns : opt nat64;
+};
 service : (InitArgs) -> {
   poke : () -> ();
   get_instance : () -> (InstanceInfo) query;
   get_pricing : () -> (Pricing) query;
+  get_latency_summary : () -> (LatencySummary) query;
+  get_latency_history : (nat64, nat16) -> (vec LatencyHistoryDay) query;
+  get_demo_result : (nat64) -> (opt DemoResult) query;
   preview_subscription : (text) -> (variant { Ok : SubscriptionPreview; Err : text }) query;
 }

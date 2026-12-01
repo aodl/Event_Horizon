@@ -73,8 +73,9 @@ def main() -> None:
     if args.backend:
         if b"eo6ei-gaaaa-aaaar-qchra-cai" in data:
             raise SystemExit("generic backend must not embed the canonical instance identity")
-        expected = ["canister_query get_instance", "canister_query get_pricing",
-                    "canister_query preview_subscription", "canister_update poke"]
+        expected = ["canister_query get_demo_result", "canister_query get_instance",
+                    "canister_query get_latency_history", "canister_query get_latency_summary",
+                    "canister_query get_pricing", "canister_query preview_subscription", "canister_update poke"]
         if sorted(app_methods) != sorted(expected):
             raise SystemExit(f"production backend application surface is {app_methods}, expected {expected}")
         if "canister_inspect_message" not in names:

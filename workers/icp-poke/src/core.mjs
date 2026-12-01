@@ -242,6 +242,9 @@ export async function runPass({ state, config, client, persist, dryRun = false, 
         if (to !== undefined && Object.hasOwn(next.accounts, to) && amount >= BigInt(next.accounts[to])) {
           wake = true;
         }
+        if (to === backendAccount && amount > 0n && option(transfer.spender ?? [], 'Transfer spender') === undefined) {
+          wake = true;
+        }
         if (to === backendAccount && accountHex(transfer.from) === faucetAccount) {
           wake = true;
           const rawMemo = option(block.transaction.icrc1_memo, 'Ledger ICRC-1 memo');

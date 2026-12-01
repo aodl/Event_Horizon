@@ -110,9 +110,33 @@ test('only the authentic default Faucet route discovers candidates', async () =>
     transfer(account(config.backend), 100n, account(config.faucet, 1n), 'A.7'),
     transfer(account(config.governance), 100n, account(other), 'E.A.7'),
   ]);
-  assert.equal((await f.run()).poked, false);
+  assert.equal((await f.run()).poked, true);
+  assert.equal(f.calls.pokes, 1);
   assert.deepEqual(f.calls.previews, []);
   assert.deepEqual(f.calls.saved[0].accounts, {});
+});
+
+test('ordinary contributions and self-transfers coalesce into one wake without admission calls', async () => {
+  const recipient = account(config.backend);
+  const self = transfer(recipient, 1n, recipient);
+  const publicContribution = transfer(recipient, 1n);
+  const f = fixture([self, ...Array(3999).fill(publicContribution)]);
+  const result = await f.run();
+  assert.equal(result.blocksRead, 4000);
+  assert.equal(f.calls.reads.length, 4);
+  assert.equal(f.calls.pokes, 1);
+  assert.deepEqual(f.calls.previews, []);
+  assert.deepEqual(f.calls.summaries, []);
+  assert.equal(f.calls.saved[0].nextBlock, '4100');
+});
+
+test('zero and delegated incoming transfers alone leave the wake condition false', async () => {
+  const recipient = account(config.backend);
+  const delegated = transfer(recipient, 1n);
+  delegated.transaction.operation[0].Transfer.spender = [account(other, 1n)];
+  const f = fixture([transfer(recipient, 0n), delegated]);
+  assert.equal((await f.run()).poked, false);
+  assert.equal(f.calls.saved[0].nextBlock, '102');
 });
 
 test('an authentic payout wakes even for invalid, absent, non-ASCII or oversized ICRC memos', async () => {

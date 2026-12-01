@@ -127,3 +127,43 @@ docker run --rm --network none --memory=256m --memory-swap=256m --cpus=1 \
    the stopped worker and confirm catch-up from its own checkpoint.
 
 See [VPS setup](VPS_SETUP.md) and [Nibrun setup](NIBRUN_SETUP.md).
+
+### Accepted Nibrun baseline, 1 December 2026
+
+The reviewed worker executable (SHA-256
+`e314094bee2b4556c3c4cfbbbd46f13a2ae197f441f96094bc5bdb619937643b`)
+passed hosted acceptance at the observed workload. Nibrun reported `always`
+and `running` throughout 30 control-plane samples over 15 minutes. The test
+sent no application HTTP requests during that window. The checkpoint had 22
+distinct write timestamps. Health readings bracketing the window showed the
+cursor advance from 40820212 to 40820325 with zero ledger lag at both ends.
+
+A separate 65-second sample observed 65 successful-pass timestamps. The
+median interval was 0.984 s, the 95th percentile 1.22 s, and the maximum
+3.17 s. All 185 health probes in that sample reported zero lag. Quiet-window
+usage was 0.028–0.031 vCPU and 74.7–88.5 MiB RAM across 16 provider readings.
+
+A restart resumed at block 40820382 and cleared 57 blocks in its first pass.
+Redeployment reused the existing artifact, resumed at block 40820452 and
+reached 40820490 at zero lag. The identity, original start block 40615886,
+environment configuration and persistent checkpoint were preserved. Separate
+one-shot pokes from both prepared worker principals received certified
+acknowledgements before this hosted run.
+
+The retained deployment history contained eight HTTP fetch failures, seven
+stale ledger tips and one gateway 429. No worker errors, cursor regression or
+sustained lag were observed during the measured window or recovery checks.
+The control plane did not expose third-party HTTP request counts. Minute-level
+resource samples cannot establish peak resource use during short catch-up
+bursts. Independent failover with a second hosted worker remains untested.
+These measurements establish the deployed worker baseline before native
+latency measurement.
+
+## Native latency wake coverage
+
+Local fixtures separately exercise ordinary positive transfers to the backend,
+zero and delegated transfers, authentic Faucet discovery, and a 4,000-transfer
+burst. The burst uses four ledger reads, one certified wake and zero admission
+discovery reads. The accepted hosted baseline above describes the existing
+executable. Hosted acceptance of the extended wake rule requires separately
+approved deployment and live ledger evidence.

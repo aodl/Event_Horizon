@@ -563,19 +563,38 @@ async fn transfer(arg: LegacyTransferArg) -> LegacyTransferResult {
                 balance: Tokens { e8s: balance },
             });
         }
-        set_balance(&mut s, source, balance - need);
+        let source_account = IcrcAccount {
+            owner: caller,
+            subaccount: arg.from_subaccount,
+        };
+        let self_transfer =
+            arg.to == account_identifier(caller, *source_account.effective_subaccount());
+        let remaining = if self_transfer {
+            balance - arg.fee.e8s
+        } else {
+            balance - need
+        };
+        set_balance(&mut s, source, remaining);
         let block = append_transfer(
             &mut s,
-            IcrcAccount {
-                owner: caller,
-                subaccount: arg.from_subaccount,
+            source_account,
+            if self_transfer {
+                source_account
+            } else {
+                IcrcAccount::from(Principal::management_canister())
             },
-            IcrcAccount::from(Principal::management_canister()),
             arg.amount.e8s,
             arg.fee.e8s,
             None,
             arg.memo,
         );
+        let transaction = &mut s.blocks[block as usize].transaction;
+        if let Some(Operation::Transfer { to, .. }) = &mut transaction.operation {
+            to.clone_from(&arg.to);
+        }
+        if let Some(created_at_time) = &arg.created_at_time {
+            transaction.created_at_time = created_at_time.clone();
+        }
         s.legacy_dedup.push(LegacyDedup {
             caller,
             arg: arg.clone(),
