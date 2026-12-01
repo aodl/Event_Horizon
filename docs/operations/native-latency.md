@@ -8,6 +8,11 @@ recorded ordinary transfer, including the sender, recipient, fee, memo, and
 explicit creation timestamp. `EHPROBE1` is distinct from the existing CMC and
 surplus transfer memos.
 
+The fixture's SHA-256 matches the ICP Ledger module recorded by NNS proposal
+138271 and observed at the start of this work.
+[DFINITY Ledger release](https://github.com/dfinity/ic/releases/tag/ledger-suite-icp-2025-08-29)
+[NNS proposal 138271](https://dashboard.internetcomputer.org/proposal/138271)
+
 The same canister clock measures dispatch through the successful cursor and
 page commit. A ledger acknowledgement only identifies the committed ledger
 block. The reader must match the exact account pair, non-delegated operation,
@@ -84,7 +89,16 @@ interval and the usual ledger fee, sustaining one transfer per pass costs the
 sender at least 0.360036 ICP per hour, including the contributed e8. Two worker
 hosts can each see the same transfer. Existing backend coalescing and reserve
 checks still apply. This is a cost estimate using an illustrative scan rate.
-It does not establish a maximum backend cycle cost.
+On a standard 13-node subnet, the ingress reception and update base charges
+alone at that rate total about 22.3 billion cycles per hour per worker.
+Actual use also includes payload, execution and any extra ledger reads.
+
+Stable IDs 13, 14 and 15 store the rolling and pending state, days and recent
+demonstrations. The full retention payload bounds total just under 3.6 MiB
+before tree layout overhead. The existing memory manager allocates in 8 MiB
+buckets. Three additional buckets would cost approximately 0.235 trillion
+cycles per 365-day year at the standard 13-node storage rate.
+[ICP cycle costs](https://docs.internetcomputer.org/references/cycle-costs/)
 
 Approve the exact backend artifact and automatic hourly ICP spending before
 using the [argument-free canonical upgrade](deployment.md#deploy-canonical-artifacts).
