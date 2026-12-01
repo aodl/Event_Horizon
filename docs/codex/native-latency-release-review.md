@@ -43,7 +43,7 @@ validation correction, and the corresponding source manifest entries.
   0.01% of the predecessor, with equal stable allocation. The frontend bundle
   grew by 11,057 bytes, the worker runtime changed by three lines, and dependency
   locks are unchanged.
-- The [4,000-transfer fixture](../../workers/icp-poke/test/core.test.mjs#L107)
+- The [4,000-transfer fixture](../../workers/icp-poke/test/core.test.mjs#L119)
   produced four ledger reads, one certified wake and zero admission-discovery
   reads during a single pass. [Matching and checkpointing](../../workers/icp-poke/src/core.mjs#L245)
   are evaluated independently across passes. Repeated eligible deposits on
@@ -88,7 +88,7 @@ state and financial assertions were retained.
 | PocketIC case | Original failure and cause | Passing rerun and changes |
 | --- | --- | --- |
 | `canonical_worker_pokes_follow_the_pinned_boundary_without_overlapping` | The observed cursor was 6 with an expected 5. The funded branch had a measurement transfer in addition to the CMC transfer. | Passed after counting both blocks and asserting the probe memo. The pinned-boundary, notification and no-overlap checks were retained. The focused run used the frozen candidate debug Wasm and a 1,800-second local server lifetime. The existing interleaving Historian fixture was used. An earlier diagnostic run with a substituted ungated fixture failed to observe the Historian gate and is excluded from the passing receipt. |
-| `reviewed_production_baseline_upgrade_icp` | The historical debug build trapped with `heap out of bounds` during `debug_state` after a downgrade in the inspection round trip. The trap did not recur. Its cause remains unconfirmed. | Passed with the exact canonical candidate Wasm in place of the locally compiled candidate, frozen mock inputs and a 1,800-second local server lifetime. The test source, assertions and historical inspector stayed unchanged. |
+| `reviewed_production_baseline_upgrade_icp` | A `debug_state` query trapped with `heap out of bounds`. The case uses a historical debug build for seeding and inspection around production-module upgrades. The original log identifies the query but does not distinguish which inspection failed. The cause remains unconfirmed. | Passed with the exact canonical candidate Wasm in place of the locally compiled candidate, frozen mock inputs and a 1,800-second local server lifetime. The test source, assertions and historical inspector stayed unchanged. |
 | `cycles_falling_after_planning_cancel_surplus_and_reclassify_later` | The test expected a zero final balance and observed 1,680,001 e8s, the intended measurement float after pending funding settled. | Passed after explicitly polling before the last funding pass, asserting one measurement transfer and asserting the exact float. The surplus cancellation and earlier balance assertions were retained. The rerun used the frozen candidate debug Wasm, frozen mock inputs and 1,800-second local server lifetime. The companion fresh-ICP reclassification test was updated for the same expected float and also passed. |
 
 The existing landing-page Playwright harness timed out at a direct
@@ -130,8 +130,10 @@ packaging inputs are byte-for-byte identical. The Docker archive context
 includes the changed documentation and tests, but the production recipe
 compiles the two canister packages with locked dependencies and embeds only
 `canisters/frontend/public` from the frontend. The worker package script
-stages explicit runtime and installer inputs. Its recorded build revision
-remains the original build revision.
+stages explicit runtime and installer inputs. The retained archive records
+the original build revision and remains byte-for-byte unchanged. Repackaging
+at the review revision would at least change the revision recorded inside
+the archive.
 
 The retained files pass their SHA-256 manifests. The strict gate reproduced
 both Wasms and the complete artifact manifest in two independent uncached
