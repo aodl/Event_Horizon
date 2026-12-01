@@ -1,3 +1,8 @@
-desktop 1440×1000: rendering, gap, keyboard copy, uint64 lookup, absence, pagination and scope passed
-mobile 390×844: rendering, gap, keyboard copy, uint64 lookup, absence, pagination and scope passed
-landscape 844×390: rendering, gap, keyboard copy, uint64 lookup, absence, pagination and scope passed
+Command: node tools/scripts/validate-native-latency.mjs <screenshot-output-directory>
+
+desktop 1440×1000: chart scale and gaps, keyboard copy, account mismatch, uint64 lookup, missing data, current-day refresh, pagination and scope passed
+mobile 390×844: chart scale and gaps, keyboard copy, account mismatch, uint64 lookup, missing data, current-day refresh, pagination and scope passed
+landscape 844×390: chart scale and gaps, keyboard copy, account mismatch, uint64 lookup, missing data, current-day refresh, pagination and scope passed
+narrow 320×568: chart scale and gaps, keyboard copy, account mismatch, uint64 lookup, missing data, current-day refresh, pagination and scope passed
+
+The browser uses simulated summaries, history and block observations. The canonical account matches the reviewed vector. The generic account is independently derived for a synthetic fixture principal. No ICP transfers were made.

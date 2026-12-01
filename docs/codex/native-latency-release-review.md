@@ -1,6 +1,6 @@
 # Native latency release review
 
-Review base `e1c1f471ddaef61a5e6385c277523fce5665267e`. The artifact build used
+Review base `e1c1f471ddaef61a5e6385c277523fce5665267e`. The original artifact build used
 `8d15abf64a1315ae4e017f03613c3f228aa13ef4`. The final local validation revision
 was `de08071a8e165c575cc94cfdecd92462bcdba198`. The review publication adds
 this report, evidence files under `docs/codex/native-latency-data/`, a static
@@ -109,7 +109,7 @@ separate PocketIC serving test. Screenshots use simulated data.
 [Landscape](native-latency-data/landscape-fixture.png) ·
 [Browser checks](native-latency-data/latency-browser.txt)
 
-The final local checks passed 160 Rust tests, 172 frontend tests, 76 Node
+The original local checks passed 160 Rust tests, 172 frontend tests, 76 Node
 worker tests, 64 Bun worker tests and 10 worker artifact tests. Warnings-denied
 Clippy, formatting, canonical context checks, Candid and Wasm export audits,
 and dependency security passed. The review preflight found that the static
@@ -117,6 +117,47 @@ validator still expected the predecessor's backend hash. Its exact-value
 assertion now checks the published candidate hash and passes. Hosted Behavioral Tests run
 the repository and unit matrix. The PocketIC results here come from local
 runs.
+
+## Final frontend corrections
+
+The latency page and landing-page summary independently derive the selected
+backend's legacy ICP default account using SHA-224 over the Ledger domain
+separator, principal bytes and 32 zero bytes, prefixed with the SDK's
+big-endian CRC32 checksum. The existing SDK lock already includes the hash
+implementation. The canonical reference matches
+`7b9e8dd3be054f2f70d45743843d14d4dc7cdac0c0c767aceb4702d977ef0736`.
+A failed verification or instance change clears the contribution address
+and disables copying. Aborted requests and late responses cannot restore another
+instance's address.
+
+The two native SVG charts share a UTC date axis. The latency chart labels
+actual latency values and units and distinguishes daily averages from
+minimum-maximum ranges. The cadence chart places each saved daily snapshot
+on its configured tier and duration, including distinct Reserve Protection and
+Continuous rows. It does not interpolate exact transition times. The charts
+retain gaps, partial-day rings and the accessible data table.
+
+The existing minute summary refresh re-queries the latest history period
+when the UTC day, measurement or attempt markers, or displayed cadence change.
+Earlier periods keep their position and hidden pages cancel outstanding
+requests. The next visible refresh re-verifies the selected instance.
+
+Validation passed all 174 frontend unit tests and four Chromium viewport
+scenarios down to 320 pixels. The browser harness exercises numeric and date
+labels without overlap, daily gaps, partial-day refresh, history navigation,
+canonical and generic accounts, mismatch copy suppression and full-width
+block lookup. The new screenshots use simulated data. The broader
+landing-page harness was interrupted after the responsive checks. Its
+existing intermittent fragment-navigation qualification remains open.
+
+The targeted PocketIC check installed the exact canonical frontend Wasm. It
+verified the bytes and certification headers for `/latency`,
+`/latency.html` and the versioned app bundle and stylesheet, plus the
+existing CSP and cache revalidation behavior. Formatting, static validation,
+the source manifest, canonical context fixtures and the dependency gate
+passed. Security policy and its four documented maintenance exceptions are
+unchanged. The prior complete backend and worker test results apply to the
+identical backend and worker inputs. [Validation receipt](native-latency-data/validation-receipt.txt)
 
 ## Artifact equivalence
 
@@ -135,14 +176,34 @@ the original build revision and remains byte-for-byte unchanged. Repackaging
 at the review revision would at least change the revision recorded inside
 the archive.
 
-The retained files pass their SHA-256 manifests. The strict gate reproduced
-both Wasms and the complete artifact manifest in two independent uncached
-builds from the artifact revision. The review reuses those verified bytes
-and provenance. [Input comparison](native-latency-data/production-inputs.txt) ·
+The original strict gate reproduced both Wasms and the complete artifact
+manifest in two independent uncached builds from the original artifact
+revision. The final frontend correction build and its equivalence evidence
+are recorded below. [Input comparison](native-latency-data/production-inputs.txt) ·
 [Wasm hashes](native-latency-data/release-artifacts.sha256) ·
 [Wasm build info](native-latency-data/build-info.json) ·
 [Worker hashes](native-latency-data/worker-artifacts.sha256) ·
 [Worker provenance](native-latency-data/worker-build.txt)
+
+The canonical frontend correction package was produced from the clean,
+manifested revision
+[`220e2f820787aeffc240c44a8d44483cf9d9a727`](https://github.com/aodl/Event_Horizon/commit/220e2f820787aeffc240c44a8d44483cf9d9a727).
+The evidence commit changes documentation, screenshots and the source
+manifest. The production inputs remain identical to that build revision.
+The backend Wasm matches the reviewed artifact byte-for-byte and the
+retained candidate worker package matches its original manifest. The
+frontend Wasm reflects the corrected HTML, style and bundle assets.
+The canonical build metadata is byte-identical because its toolchain and
+recorded lockfile, specification and script inputs are unchanged.
+The [draft PR](https://github.com/aodl/Event_Horizon/pull/25) records the
+final revision checks and the independent Docker-build result.
+
+| Artifact | SHA-256 |
+| --- | --- |
+| Backend Wasm | `1caa1d9530a17a12379924caeaa349b02a8f510fd88368616fcc6f5fbde757fe` |
+| Frontend Wasm | `6b1256f43e0cfcbe341fffa88646f379c7d52005f4cf618ee9fe7941fc42864f` |
+| Retained candidate worker executable | `e75b86e5a3c2739e79c08a47317c50e7ad0770ba0c476f34c018aeb9705c1828` |
+| Retained candidate worker archive | `9459c31e844801a59c78111d17adf09139605964f9dbf7e6ccae4deffe643958` |
 
 ## Operational boundary
 

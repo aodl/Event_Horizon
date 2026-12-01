@@ -38,3 +38,23 @@ Focused browser comparison
 Candidate landing harness: timeout at #open-source, section open, top 1738.515625, scrollY 0, viewport height 800.
 Predecessor focused reproduction: timeout at #open-source, section open, top 1738.515625, scrollY 0, viewport height 800.
 The broader predecessor browser harness also passed in a separate run.
+
+1 December 2026, final frontend correction validation
+Frozen canonical build revision 220e2f820787aeffc240c44a8d44483cf9d9a727
+
+npm run test:frontend-unit: 174 passed, 0 failed
+node tools/scripts/validate-native-latency.mjs: 4 viewport scenarios passed
+cargo fmt --all -- --check: passed
+python3 tools/static-check.py: passed
+./tools/scripts/test-canonical-context: passed
+./tools/scripts/source-manifest verify: passed for the frozen source revision
+./tools/scripts/security-scan: passed with the four existing documented maintenance exceptions
+Canonical Docker build: both export audits and the complete artifact manifest passed
+Canonical backend compared byte-for-byte with the independently reviewed backend Wasm: identical
+Canonical frontend certified serving in PocketIC: 1 passed, 0 failed
+Retained candidate worker executable, installer archive and BUILD.txt: manifest and provenance matched
+Production Nibrun read-only status: activation always, status running
+
+The broader landing-page browser run was interrupted after its responsive viewport checks.
+Its previous intermittent fragment-navigation qualification remains open. The focused native
+latency browser scenarios and exact-Wasm certified-serving check completed independently.

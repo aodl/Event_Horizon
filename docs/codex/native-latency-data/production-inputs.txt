@@ -52,3 +52,32 @@ ce0aed1377390cca38e81997ce09244d63ccd85a99446f3c25cc2003969e08f6  workers/icp-po
 f1adcbfe0a90a30a46e1de553463118ec6c2a6eff7a1b14dfd82f8332ce47677  workers/icp-poke/src/service-config.mjs
 741691065897587868a762a6673b1ba27c34bc5b741fe9c8b44bd268a5b049f8  workers/icp-poke/src/service.mjs
 0f94f588d52a92f6ec06ed8e9a3a238eeaccef2864272cd7a2065fb77c0b1136  workers/icp-poke/systemd/event-horizon-poke.service
+
+Final frontend corrections
+Review predecessor df90b5e1de03043aed6421b24fe69854d76f1160
+Frozen production build revision 220e2f820787aeffc240c44a8d44483cf9d9a727
+
+Changed inputs embedded by the frontend canister
+M	canisters/frontend/public/app.bundle.js
+M	canisters/frontend/public/index.html
+M	canisters/frontend/public/latency-client.js
+M	canisters/frontend/public/latency-view.js
+M	canisters/frontend/public/latency.html
+M	canisters/frontend/public/styles.css
+
+Identical backend, frontend Rust, worker and build-input Git objects
+4e266fb3feced8cc3a9375e4ddfa5192040708a8  canisters/event-horizon
+ea51a8c04362bd05f019b3219f134b9fef673d2b  canisters/frontend/src
+7d5886a0a566fdacb504af5e202b24ad32c05873  canisters/frontend/Cargo.toml
+aac2123618f1156385b1902b47404ec11264bc39  workers/icp-poke
+0facb98df1eb0bae6d48ffa9ad9929fdf8f60c16  Cargo.toml
+e4a6f47610bd36f8e5c76be40b0097dd4d467437  Cargo.lock
+01a060217f4e51d4a462365b6008f73f339533d9  package.json
+65ea3c958a98350ed3ba73dbc458325fab2a9f7f  package-lock.json
+d325276ead6550e56e8fa281a2adadc111d6df06  rust-toolchain.toml
+9b911c3fd5bb9852b7e967346f64526887cac3d8  Dockerfile.repro
+ea53ad34ca5b2a8753839fefc4497a47b92690ee  SPEC.md
+65d0d5be492b2c21c8a559d68de50affe254ad71  tools/audit-wasm.py
+b75cd41de39dd430edd94b6ebf8015ee2276c6de  tools/scripts/build-release
+
+The follow-up evidence commit changes only documentation, screenshots and MANIFEST.sha256.
