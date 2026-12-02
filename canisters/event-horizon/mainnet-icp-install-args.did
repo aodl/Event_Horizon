@@ -3,5 +3,8 @@
   sns_root = null;
   surplus_canister = null;
   icp_admission_notifier = null;
-  allowed_poke_callers = null;
+  allowed_poke_callers = opt vec {
+    principal "6xka4-xxjhz-ar3kq-7c3xs-7omhl-ntcwk-dvroq-hzspn-ts4im-q3n3o-2ae"; // Webdock
+    principal "22civ-3weik-j3zse-qhwnt-2u4fh-xnq5p-fbaac-yweae-h2egt-77g6p-nae"; // Nibrun
+  };
 })
