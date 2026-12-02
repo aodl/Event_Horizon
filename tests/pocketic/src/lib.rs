@@ -2755,7 +2755,7 @@ mod tests {
             );
             assert_eq!(
                 query::<_, u64>(&env.pic, env.event_horizon, method, ())? - calls_before,
-                3
+                if generic { 3 } else { 2 }
             );
             if generic {
                 assert_ne!(
