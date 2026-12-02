@@ -1471,7 +1471,7 @@ mod target_match_tests {
             icrc_blocks(vec![oversized], &range).unwrap_err(),
             "Nat exceeds u64"
         );
-        let extra = vec![block(0, 1); config::LEGACY_ICP_PAGE_SIZE as usize + 1];
+        let extra = vec![block(0, 1); config::LEDGER_PAGE_SIZE as usize + 1];
         assert_eq!(icrc_blocks(extra, &range).unwrap_err(), "excessive blocks");
     }
 }
