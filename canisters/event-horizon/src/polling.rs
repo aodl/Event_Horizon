@@ -502,12 +502,9 @@ fn request_end(start: u64, length: u64, boundary: u64) -> Result<u64, String> {
         .ok_or_else(|| format!("request interval overflow start={start} length={length}"))
 }
 
-fn page_length(start: u64, remaining: Option<u64>) -> u64 {
+fn page_length(start: u64, remaining: Option<u64>, limit: u64) -> u64 {
     let representable = u64::MAX - start;
-    remaining
-        .unwrap_or(config::LEDGER_PAGE_SIZE)
-        .min(config::LEDGER_PAGE_SIZE)
-        .min(representable)
+    remaining.unwrap_or(limit).min(limit).min(representable)
 }
 
 type IcrcArchiveCallback = QueryArchiveFn<Vec<GetBlocksRequest>, GetBlocksResult>;
@@ -658,7 +655,7 @@ async fn scan_icrc(ledger: Principal) -> Result<CompletedScan, String> {
         commit(Stream::Observed, true, tip);
         return Ok(CompletedScan::default());
     }
-    let first_length = page_length(at, None);
+    let first_length = page_length(at, None, config::LEDGER_PAGE_SIZE);
     let first = icrc3::get_blocks(ledger, at, first_length).await?;
     let boundary = u64nat(&first.log_length)?;
     let mut next = Some((first, first_length));
@@ -667,7 +664,7 @@ async fn scan_icrc(ledger: Principal) -> Result<CompletedScan, String> {
         let (r, requested_length) = match next.take() {
             Some(value) => value,
             None => {
-                let length = page_length(at, Some(boundary - at));
+                let length = page_length(at, Some(boundary - at), config::LEDGER_PAGE_SIZE);
                 (icrc3::get_blocks(ledger, at, length).await?, length)
             }
         };
@@ -689,7 +686,7 @@ fn legacy_archived<'a>(
     ranges: &'a [icp_ledger::ArchivedBlocksRange],
     requested: &Range<u64>,
 ) -> Result<Option<(u64, &'a icp_ledger::ArchiveCallback)>, String> {
-    if ranges.len() > config::LEDGER_PAGE_SIZE as usize {
+    if ranges.len() > config::LEGACY_ICP_PAGE_SIZE as usize {
         return Err("excessive archive ranges".into());
     }
     covering_archive(
@@ -704,7 +701,7 @@ async fn legacy_prefix(
     r: icp_ledger::QueryBlocksResponse,
     requested: &Range<u64>,
 ) -> Result<Vec<icp_ledger::Block>, String> {
-    if r.blocks.len() > config::LEDGER_PAGE_SIZE as usize {
+    if r.blocks.len() > config::LEGACY_ICP_PAGE_SIZE as usize {
         return Err("excessive blocks".into());
     }
     let referral = legacy_archived(&r.archived_blocks, requested)?;
@@ -862,7 +859,7 @@ async fn scan_legacy(s: Stream, decimals: u8) -> Result<CompletedScan, String> {
         accounts: None,
         relations: None,
     };
-    let first_length = page_length(at, None);
+    let first_length = page_length(at, None, config::LEGACY_ICP_PAGE_SIZE);
     let first = icp_ledger::query_blocks(r.icp_ledger, at, first_length).await?;
     let boundary = first.chain_length;
     let mut next = Some((first, first_length));
@@ -871,7 +868,7 @@ async fn scan_legacy(s: Stream, decimals: u8) -> Result<CompletedScan, String> {
         let (response, requested_length) = match next.take() {
             Some(value) => value,
             None => {
-                let length = page_length(at, Some(boundary - at));
+                let length = page_length(at, Some(boundary - at), config::LEGACY_ICP_PAGE_SIZE);
                 (
                     icp_ledger::query_blocks(r.icp_ledger, at, length).await?,
                     length,
@@ -1359,7 +1356,7 @@ mod target_match_tests {
         assert!(covering_archive([Ok((0, 10, &0)), Ok((u64::MAX, 1, &1))], &(0..10)).is_err());
         assert_eq!(request_end(u64::MAX - 1, 1, u64::MAX).unwrap(), u64::MAX);
         assert!(request_end(u64::MAX, 1, u64::MAX).is_err());
-        assert_eq!(page_length(u64::MAX, None), 0);
+        assert_eq!(page_length(u64::MAX, None, config::LEDGER_PAGE_SIZE), 0);
     }
 
     #[test]
@@ -1371,7 +1368,7 @@ mod target_match_tests {
                 length: 0,
                 callback: callback.clone(),
             };
-            config::LEDGER_PAGE_SIZE as usize + 1
+            config::LEGACY_ICP_PAGE_SIZE as usize + 1
         ];
         assert_eq!(
             legacy_archived(&excessive, &(0..10)).unwrap_err(),

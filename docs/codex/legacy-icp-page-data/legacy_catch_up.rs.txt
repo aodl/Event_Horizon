@@ -1,0 +1,389 @@
+// Local replay of observed backlog sizes with controlled Ledger responses.
+#[test]
+#[ignore = "requires the locally instrumented legacy Ledger replay Wasm"]
+fn legacy_icp_catch_up_replay() -> Result<()> {
+    let page: u64 = std::env::var("EH_LEGACY_PAGE")?.parse()?;
+    let path = std::env::var("EH_TEST_BACKEND_WASM")?;
+    let wasm = std::fs::read(path)?;
+    let scenarios = [
+        ("plain", 234, 0),
+        ("plain", 500, 0),
+        ("plain", 1100, 0),
+        ("archive_split", 1221, 243),
+        ("plain", 1788, 0),
+        ("recovery", 8192, 3073),
+        ("matched_admission", 1788, 0),
+    ];
+    println!("page,case,blocks,root_calls,archive_calls,root_blocks,archive_blocks,wire_bytes,max_reply_bytes,backend_instructions,backend_cycles,total_cycles,heap_before,heap_after,stable_before,stable_after");
+    for (name, blocks, archived) in scenarios {
+        if std::env::var("EH_LEGACY_CASE").is_ok_and(|v| v != name) {
+            continue;
+        }
+        let env = Env::with_anchors(wasm.clone(), 20_000_000_000_000, false, false, false, true)?;
+        let mixed = name == "matched_admission";
+        env.price_once()?;
+        env.poll()?;
+        let start = env.state()?.observed_next_block;
+        if mixed {
+            env.seed_subscribers("specific", 1024)?;
+            env.append_global_admission(2_000 * ICP_E8S)?;
+            env.append_account_admission_for(env.subscriber_second, 0, None, 100 * ICP_E8S)?;
+            for offset in (0..blocks - 3).step_by(128) {
+                let batch = (offset..(offset + 128).min(blocks - 3))
+                    .map(|i| Append {
+                        from: account_id(Principal::from_slice(&[91, 1]), [0; 32]),
+                        to: account_id(
+                            if i % 2 == 0 {
+                                env.subscriber
+                            } else {
+                                env.subscriber_second
+                            },
+                            [0; 32],
+                        ),
+                        amount_e8s: i + 1,
+                        icrc1_memo: Some(vec![0xab; 32]),
+                    })
+                    .collect::<Vec<_>>();
+                update::<_, u64>(&env.pic, env.ledger, "debug_append_transfers", batch)?;
+            }
+        } else {
+            env.append_ledger_batch(DebugBatchKind::Irrelevant, blocks - 1)?;
+        }
+        let final_block = env.append(
+            account_id(Principal::from_slice(&[92, 1]), [0; 32]),
+            account_id(env.event_horizon, [0; 32]),
+            1,
+            None,
+        )?;
+        assert_eq!(final_block, start + blocks - 1);
+        if archived > 0 {
+            update::<_, ()>(
+                &env.pic,
+                env.ledger,
+                "debug_set_first_local_block",
+                start + archived,
+            )?;
+        }
+        let backend = env.event_horizon;
+        let status = || {
+            env.pic
+                .canister_status(backend, None)
+                .map_err(|e| anyhow!("{e:?}"))
+        };
+        let memory_before = status()?.memory_metrics;
+        let dependencies = [
+            backend,
+            env.ledger,
+            env.historian,
+            env.subscriber,
+            env.subscriber_second,
+        ];
+        let counts = || dependencies.map(|id| env.pic.cycle_balance(id));
+        let before = counts();
+        let instructions: u64 = update(&env.pic, backend, "debug_legacy_replay", ())?;
+        for _ in 0..30 {
+            env.pic.tick();
+        }
+        let after = counts();
+        for _ in 0..10 {
+            env.pic.tick();
+        }
+        assert_eq!(counts(), after, "unsettled cycle accounting");
+        let state = env.state()?;
+        assert_eq!(state.observed_next_block, final_block + 1);
+        assert_eq!(state.admission_next_block, final_block + 1);
+        let demo: Option<candid::Reserved> =
+            query(&env.pic, backend, "get_demo_result", final_block)?;
+        assert!(demo.is_some(), "final block measurement was not committed");
+        let log = env.public_logs()?;
+        if mixed {
+            let global = env.global_subscription()?;
+            let account = env.subscription_for(env.subscriber_second, 0)?;
+            assert!(
+                global && account.is_some(),
+                "admissions missing: {global} {account:?} {state:?} {log}"
+            );
+            for subscriber in [env.subscriber, env.subscriber_second] {
+                assert_eq!(
+                    query::<_, u64>(&env.pic, subscriber, "debug_pokes", ())?,
+                    1,
+                    "delivery to {subscriber} missing: {:?} {state:?} {log}",
+                    env.poke_counts()?
+                );
+            }
+        }
+        let calls = log
+            .lines()
+            .filter_map(|line| {
+                let details = line.split_once("EH_REPLAY ")?.1;
+                let mut fields = details.split_whitespace();
+                let source = fields.next()?;
+                let values = fields
+                    .map(str::parse::<u64>)
+                    .collect::<std::result::Result<Vec<_>, _>>()
+                    .ok()?;
+                Some((source, values))
+            })
+            .collect::<Vec<_>>();
+        assert!(calls
+            .iter()
+            .all(|(_, args)| args.len() == 4 && args[1] <= page));
+        assert_eq!(calls.first().map(|(_, args)| args[1]), Some(page));
+        let roots = calls
+            .iter()
+            .filter(|(kind, _)| *kind == "root")
+            .collect::<Vec<_>>();
+        let archives = calls
+            .iter()
+            .filter(|(kind, _)| *kind == "archive")
+            .collect::<Vec<_>>();
+        let blocks_returned =
+            |calls: Vec<&(&str, Vec<u64>)>| calls.iter().map(|(_, args)| args[2]).sum::<u64>();
+        let expected_root = archived.div_ceil(page) + (blocks - archived).div_ceil(page);
+        assert_eq!(roots.len() as u64, expected_root);
+        assert_eq!(archives.len() as u64, archived.div_ceil(page));
+        let sizes = calls.iter().map(|(_, args)| args[3]).collect::<Vec<_>>();
+        let memory_after = status()?.memory_metrics;
+        let total_cycles: u128 = before
+            .into_iter()
+            .zip(after)
+            .map(|(a, b)| a.checked_sub(b).unwrap())
+            .sum();
+        println!(
+            "{page},{name},{blocks},{},{},{},{},{},{},{instructions},{},{total_cycles},{},{},{},{}",
+            roots.len(),
+            archives.len(),
+            blocks_returned(roots),
+            blocks_returned(archives),
+            sizes.iter().sum::<u64>(),
+            sizes.iter().max().context("no successful page")?,
+            before[0] - after[0],
+            memory_before.wasm_memory_size.0,
+            memory_after.wasm_memory_size.0,
+            memory_before.stable_memory_size.0,
+            memory_after.stable_memory_size.0
+        );
+    }
+    Ok(())
+}
+
+#[test]
+#[ignore = "installs the exact ICP Ledger release and exercises its real archive callback"]
+fn legacy_icp_catch_up_official_calls() -> Result<()> {
+    #[derive(CandidType)]
+    struct Tokens {
+        e8s: u64,
+    }
+    #[derive(CandidType)]
+    struct ArchiveOptions {
+        trigger_threshold: u64,
+        num_blocks_to_archive: u64,
+        controller_id: Principal,
+        cycles_for_archive_creation: Option<u64>,
+    }
+    #[derive(CandidType)]
+    struct InitArgs {
+        minting_account: String,
+        initial_values: Vec<(String, Tokens)>,
+        archive_options: Option<ArchiveOptions>,
+        send_whitelist: Vec<Principal>,
+    }
+    #[derive(CandidType)]
+    enum Install {
+        Init(InitArgs),
+    }
+    #[derive(CandidType)]
+    struct Transfer {
+        to: Vec<u8>,
+        amount: Tokens,
+        fee: Tokens,
+        memo: u64,
+    }
+    #[derive(CandidType)]
+    struct BlocksRequest {
+        start: u64,
+        length: u64,
+    }
+    #[derive(CandidType, Deserialize)]
+    struct BlocksResponse {
+        chain_length: u64,
+        first_block_index: u64,
+        archived_blocks: Vec<candid::Reserved>,
+    }
+
+    let page: u64 = std::env::var("EH_LEGACY_PAGE")?.parse()?;
+    let pic = PocketIcBuilder::new()
+        .with_application_subnet()
+        .with_nns_subnet()
+        .with_initial_time(pocket_ic::Time::from_nanos_since_unix_epoch(
+            1_700_000_000_000_000_000,
+        ))
+        .build();
+    let ledger = Principal::from_text("ryjl3-tyaaa-aaaaa-aaaba-cai")?;
+    pic.create_canister_with_id(None, None, ledger)
+        .map_err(|error| anyhow!("{error:?}"))?;
+    let backend = pic.create_canister();
+    pic.add_cycles(ledger, 100_000_000_000_000);
+    pic.add_cycles(backend, 20_000_000_000_000);
+    let donor = Principal::self_authenticating(b"legacy replay donor");
+    let account = |id, n| {
+        legacy_account_id(id, numbered(n))
+            .iter()
+            .map(|b| format!("{b:02x}"))
+            .collect::<String>()
+    };
+    let wasm = include_bytes!("../../fixtures/icp-ledger-51f4be01.wasm.gz");
+    assert_eq!(
+        format!("{:x}", Sha256::digest(wasm)),
+        "51f4be010f23064137defacd627ffbec024c5133210c68ca3b80ab8f257101d6"
+    );
+    pic.install_canister(
+        ledger,
+        wasm.to_vec(),
+        encode_one(Install::Init(InitArgs {
+            minting_account: account(Principal::self_authenticating(b"legacy replay minter"), 0),
+            initial_values: (0..1900)
+                .map(|n| (account(donor, n), Tokens { e8s: 100_000 }))
+                .collect(),
+            archive_options: Some(ArchiveOptions {
+                trigger_threshold: 1850,
+                num_blocks_to_archive: 1024,
+                controller_id: Principal::anonymous(),
+                cycles_for_archive_creation: Some(1_000_000_000_000),
+            }),
+            send_whitelist: vec![],
+        }))?,
+        None,
+    );
+    pic.install_canister(
+        backend,
+        std::fs::read(std::env::var("EH_TEST_BACKEND_WASM")?)?,
+        encode_one(DebugInitArgs {
+            observed_ledger: ledger,
+            icp_ledger: ledger,
+            cmc_canister: backend,
+            historian_canister: backend,
+            faucet_canister: Principal::from_slice(&[42]),
+            surplus_canister: None,
+            sns_root: None,
+        })?,
+        None,
+    );
+    let bytes = pic
+        .update_call(
+            ledger,
+            donor,
+            "transfer",
+            encode_one(Transfer {
+                to: legacy_account_id(backend, [0; 32]),
+                amount: Tokens { e8s: 1 },
+                fee: Tokens { e8s: 10_000 },
+                memo: 23,
+            })?,
+        )
+        .map_err(|error| anyhow!("official transfer {error:?}"))?;
+    let block = decode_one::<std::result::Result<u64, candid::Reserved>>(&bytes)?
+        .map_err(|err| anyhow!("transfer returned {err:?}"))?;
+    assert_eq!(block, 1900);
+    for _ in 0..30 {
+        pic.tick();
+    }
+    let layout: BlocksResponse = query(
+        &pic,
+        ledger,
+        "query_blocks",
+        BlocksRequest {
+            start: 0,
+            length: 1901,
+        },
+    )?;
+    assert_eq!(layout.chain_length, 1901);
+    assert_eq!(layout.first_block_index, 1024);
+    assert!(!layout.archived_blocks.is_empty());
+    update::<_, ()>(
+        &pic,
+        backend,
+        "debug_set_cursors",
+        DebugCursorArgs {
+            admission_bootstrapped: true,
+            admission_next_block: 0,
+            observed_bootstrapped: true,
+            observed_next_block: 0,
+        },
+    )?;
+    let before = pic.cycle_balance(backend);
+    let instructions: u64 = update(&pic, backend, "debug_legacy_replay", ())?;
+    for _ in 0..30 {
+        pic.tick();
+    }
+    let state: DebugState = query(&pic, backend, "debug_state", ())?;
+    assert_eq!(state.observed_next_block, layout.chain_length);
+    assert!(
+        query::<_, Option<candid::Reserved>>(&pic, backend, "get_demo_result", block)?.is_some()
+    );
+    let received = pic
+        .fetch_canister_logs(backend, Principal::anonymous())
+        .map_err(|e| anyhow!("{e:?}"))?;
+    let logs = received
+        .iter()
+        .map(|line| String::from_utf8_lossy(&line.content))
+        .collect::<Vec<_>>();
+    assert_eq!(
+        logs.iter()
+            .filter(|line| line.contains("EH_REPLAY archive"))
+            .count(),
+        1024u64.div_ceil(page) as usize
+    );
+    assert_eq!(
+        logs.iter()
+            .filter(|line| line.contains("EH_REPLAY root"))
+            .count(),
+        (1024u64.div_ceil(page) + 877u64.div_ceil(page)) as usize
+    );
+    println!(
+        "official page={page}, instructions={instructions}, backend_cycles={}",
+        before - pic.cycle_balance(backend)
+    );
+    for line in logs.iter().filter(|line| line.contains("EH_REPLAY ")) {
+        println!("{line}");
+    }
+    Ok(())
+}
+
+#[test]
+#[ignore = "maximal Faucet range fanout replay with instrumented debug Wasm"]
+fn legacy_icp_catch_up_dense_admissions() -> Result<()> {
+    let page: u64 = std::env::var("EH_LEGACY_PAGE")?.parse()?;
+    let blocks: u64 = std::env::var("EH_DENSE_ADMISSIONS")?.parse()?;
+    let env = Env::with_anchors(
+        std::fs::read(std::env::var("EH_TEST_BACKEND_WASM")?)?,
+        20_000_000_000_000,
+        false,
+        false,
+        false,
+        false,
+    )?;
+    env.price_once()?;
+    env.poll()?;
+    let start = env.state()?.observed_next_block;
+    for n in 0..blocks {
+        let destination = Principal::from_slice(&[0x74, (n >> 8) as u8, n as u8, 0x01]);
+        let memo = format!("{}.0-255", destination.to_text().replace('-', "")).into_bytes();
+        assert!(memo.len() <= 32);
+        env.set_route(memo.clone(), 100 * ICP_E8S)?;
+        env.append(
+            account_id(env.faucet, [0; 32]),
+            account_id(env.event_horizon, [0; 32]),
+            1,
+            Some(memo),
+        )?;
+    }
+    let before = env.pic.cycle_balance(env.event_horizon);
+    let instructions: u64 = update(&env.pic, env.event_horizon, "debug_legacy_replay", ())?;
+    let state = env.state()?;
+    println!("dense page={page} blocks={blocks} instructions={instructions} backend_cycles={} subscriptions={} cursor={}",
+             before - env.pic.cycle_balance(env.event_horizon), state.subscriptions, state.observed_next_block);
+    assert_eq!(state.observed_next_block, start + blocks);
+    assert_eq!(state.subscriptions, 256 * blocks);
+    Ok(())
+}

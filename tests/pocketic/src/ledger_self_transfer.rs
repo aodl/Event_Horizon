@@ -134,7 +134,7 @@ fn native_latency_survives_production_upgrade_and_uses_autonomous_reader() -> Re
         latest_attempt_ns: Option<u64>,
         pending: bool,
     }
-    #[derive(CandidType, Deserialize, Debug)]
+    #[derive(CandidType, Deserialize, Debug, PartialEq, Eq)]
     struct Demo {
         block_index: u64,
         block_timestamp_ns: u64,
@@ -159,11 +159,19 @@ fn native_latency_survives_production_upgrade_and_uses_autonomous_reader() -> Re
     }
 
     let candidate = wasm(&EVENT_HORIZON_PROD_WASM, "event-horizon", None)?;
-    let predecessor = include_bytes!("../../fixtures/event_horizon_965da6b_production.wasm");
-    assert_eq!(
-        format!("{:x}", Sha256::digest(predecessor)),
-        "b861ad08971a2539eb244a8d22a93ae2d527fcefe2c192f88bea6c00f715e9ec",
-    );
+    let existing_latency = std::env::var_os("EH_NATIVE_LATENCY_PREDECESSOR_WASM");
+    let (predecessor, reviewed_hash) = if let Some(path) = &existing_latency {
+        (
+            std::fs::read(path)?,
+            "1caa1d9530a17a12379924caeaa349b02a8f510fd88368616fcc6f5fbde757fe",
+        )
+    } else {
+        (
+            include_bytes!("../../fixtures/event_horizon_965da6b_production.wasm").to_vec(),
+            "b861ad08971a2539eb244a8d22a93ae2d527fcefe2c192f88bea6c00f715e9ec",
+        )
+    };
+    assert_eq!(format!("{:x}", Sha256::digest(&predecessor)), reviewed_hash);
     let pic = PocketIcBuilder::new()
         .with_application_subnet()
         .with_nns_subnet()
@@ -179,7 +187,7 @@ fn native_latency_survives_production_upgrade_and_uses_autonomous_reader() -> Re
         Principal::self_authenticating(b"prepared local worker two"),
     ];
     pic.add_cycles(backend, 40_000_000_000_000);
-    pic.install_canister(backend, predecessor.to_vec(), encode_one(WorkerInitArgs {
+    pic.install_canister(backend, predecessor, encode_one(WorkerInitArgs {
         observed_ledger: ledger, allowed_poke_callers: Some(workers.to_vec()),
     })?, None);
     let settle = || { for _ in 0..24 { pic.tick(); } };
@@ -193,8 +201,10 @@ fn native_latency_survives_production_upgrade_and_uses_autonomous_reader() -> Re
     let original_stable_size = stable_size();
     let upgrade = || pic.upgrade_canister(backend, candidate.clone(), candid::encode_args(())?, None)
         .map_err(|error| anyhow!("latency upgrade: {error:?}"));
-    upgrade()?;
-    settle();
+    if existing_latency.is_none() {
+        upgrade()?;
+        settle();
+    }
     let summary = || query::<_, Summary>(&pic, backend, "get_latency_summary", ());
     let account = legacy_account_id(backend, [0; 32]);
     let hex = account.iter().map(|b| format!("{b:02x}")).collect::<String>();
@@ -243,6 +253,10 @@ fn native_latency_survives_production_upgrade_and_uses_autonomous_reader() -> Re
     assert!(completed.rolling.minimum_ns.unwrap() > 0);
     assert!(!completed.pending);
     assert_eq!(balance()?, 390_000u64);
+    assert_eq!(
+        query::<_, Option<Demo>>(&pic, backend, "get_demo_result", donation)?,
+        Some(demo),
+    );
     let days: Vec<Day> = decode_one(&pic.query_call(backend, Principal::anonymous(), "get_latency_history",
         candid::encode_args((0u64, 366u16))?).map_err(|error| anyhow!("history: {error:?}"))?)?;
     assert!(days.last().unwrap().partial);

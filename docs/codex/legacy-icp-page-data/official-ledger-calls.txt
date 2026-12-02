@@ -1,0 +1,29 @@
+official page=256, instructions=114606519, backend_cycles=399072519
+EH_REPLAY root 0 256 0 405
+EH_REPLAY archive 0 256 256 26353
+EH_REPLAY root 256 256 0 405
+EH_REPLAY archive 256 256 256 26386
+EH_REPLAY root 512 256 0 405
+EH_REPLAY archive 512 256 256 26386
+EH_REPLAY root 768 256 0 405
+EH_REPLAY archive 768 256 256 26386
+EH_REPLAY root 1024 256 256 26478
+EH_REPLAY root 1280 256 256 26478
+EH_REPLAY root 1536 256 256 26478
+EH_REPLAY root 1792 109 109 11525
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 155 filtered out; finished in 147.25s
+
+official page=512, instructions=106298967, backend_cycles=356845718
+EH_REPLAY root 0 512 0 405
+EH_REPLAY archive 0 512 512 52465
+EH_REPLAY root 512 512 0 405
+EH_REPLAY archive 512 512 512 52498
+EH_REPLAY root 1024 512 512 52590
+EH_REPLAY root 1536 365 365 37638
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 155 filtered out; finished in 30.63s
+
+official page=1024, instructions=102098714, backend_cycles=335716700
+EH_REPLAY root 0 1024 0 405
+EH_REPLAY archive 0 1024 1024 104689
+EH_REPLAY root 1024 877 877 89862
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 155 filtered out; finished in 60.69s

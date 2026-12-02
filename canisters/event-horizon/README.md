@@ -127,8 +127,11 @@ recipient, but imposes no relationship to the observed Ledger, SNS, or Jupiter.
 
 ### Configure worker wakes
 
-On canonical ICP, omit `allowed_poke_callers` or set it to `null` to disable
-worker wakes on install. To enable it, add
+The [canonical mainnet constructor arguments](mainnet-icp-install-args.did)
+authorize the Webdock and Nibrun workers. Installation and reinstall
+initialize the allowlist from the constructor record. For another canonical
+ICP installation, omit `allowed_poke_callers` or set it to `null` to disable
+worker wakes. To enable them, add
 `allowed_poke_callers = opt vec { principal "<WORKER_PRINCIPAL>" }` to the
 constructor record, replacing the placeholder with the reviewed principal.
 At most 16 distinct principals are accepted. Generic installations omit this
@@ -139,7 +142,8 @@ An ordinary upgrade with no argument or `()` preserves the worker list. To
 replace it during a state-preserving canonical upgrade, supply
 `(opt vec { principal "<WORKER_PRINCIPAL>" })`. An explicit `(null)` preserves
 the list and `(opt vec {} : opt vec principal)` clears it. Controller removal
-prevents subsequent policy changes.
+prevents subsequent policy changes. Keep the canonical mainnet constructor
+arguments aligned whenever the canonical allowlist is deliberately changed.
 
 ## Production surface and state
 

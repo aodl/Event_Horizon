@@ -236,18 +236,19 @@ Reinstall is not the selected first-release procedure. It requires a separate
 explicit decision identifying why resetting existing state is desirable, plus
 an inventory of the state and obligations being discarded. It wipes immutable
 configuration/profile storage, subscriptions, pricing observations and freezes,
-Ledger cursors, pending CMC transfer/notify or surplus transfer identities and
-surplus policy. The external ICP account balance and canister cycles are not
-reset by erasing stable memory, but the journal needed to recover earlier
-transfers is lost. No-subscriber status alone cannot justify that loss.
+Ledger cursors, pending CMC transfer/notify or surplus transfer identities,
+surplus policy and the worker allowlist. The external ICP account balance and
+canister cycles survive, but the journal needed to recover earlier transfers
+is lost. No-subscriber status alone cannot justify that loss.
 
 If pending operations or obligations cannot be established from public and
 operator evidence, preserve state by upgrade or stop. Do not add production
 migration machinery for hypothetical subscribers. A separately approved
-reinstall uses the reviewed constructor in
-`canisters/event-horizon/mainnet-icp-install-args.did`; it must never be used to
-skip a Ledger backlog. Keep subscriptions closed until the fresh prospective
-reader/profile/pricing baseline is established. Earlier payouts are not replayed.
+reinstall initializes the worker allowlist from the reviewed
+[canonical constructor arguments](../../canisters/event-horizon/mainnet-icp-install-args.did).
+Never use a reinstall to skip a Ledger backlog. Keep subscriptions closed until
+the fresh prospective reader/profile/pricing baseline is established. Earlier
+payouts are not replayed.
 
 ## Operator pre-deployment gate
 
@@ -289,11 +290,13 @@ EVENT_HORIZON_USE_CANONICAL_ARTIFACTS=1 \
   icp deploy event_horizon -e ic --mode upgrade --no-create
 ```
 
-The ordinary command supplies no arguments and preserves the worker list.
+An ordinary argument-free upgrade preserves the existing worker allowlist.
 To replace the canonical worker allowlist, supply the optional Candid argument
 documented in the [backend README](../../canisters/event-horizon/README.md#configure-worker-wakes)
 in the same state-preserving upgrade. Review the exact principals and argument
-before authorizing the upgrade. After confirming the installed backend and
+before authorizing the upgrade. Whenever the canonical allowlist is deliberately
+changed, update the [canonical constructor arguments](../../canisters/event-horizon/mainnet-icp-install-args.did)
+to match the full replacement list. After confirming the installed backend and
 its matching registry pin, separately upgrade the frontend:
 
 ```bash
@@ -303,25 +306,24 @@ EVENT_HORIZON_USE_CANONICAL_ARTIFACTS=1 \
 
 Installing a genuinely new additional Ledger instance uses `--mode install`
 and its immutable constructor; follow [the instance guide](deploying-an-instance.md).
-An exceptional reinstall of the existing backend requires the decision above,
-`--mode reinstall --no-create` and the reviewed constructor; it is not part of
-the ordinary deployment sequence. Neither action is performed by this task.
+Only after a separate [exceptional reinstall decision](#exceptional-reinstall-decision),
+run the following command from the repository root with the canonical build
+and the existing controller identity. The constructor initializes the worker
+allowlist from the file.
+
+```bash
+EVENT_HORIZON_USE_CANONICAL_ARTIFACTS=1 \
+  icp deploy event_horizon -e ic --mode reinstall --no-create \
+  --args-file canisters/event-horizon/mainnet-icp-install-args.did
+```
 
 Event Horizon releases uncompressed `.wasm` files, so each SHA-256 printed by the canonical build helper is intended for direct comparison with the corresponding installed mainnet module hash. See [Reproducible builds](reproducible-builds.md) for independent manifest verification.
 
 ## Required backend settings
 
-The production constructor is:
-
-```candid
-record {
-  observed_ledger = principal "ryjl3-tyaaa-aaaaa-aaaba-cai";
-  sns_root = null;
-  surplus_canister = null;
-  icp_admission_notifier = null;
-  allowed_poke_callers = null;
-}
-```
+The [canonical constructor arguments](../../canisters/event-horizon/mainnet-icp-install-args.did)
+select the ICP Ledger, leave the SNS root, surplus recipient and ICP admission
+notifier unset, and authorize the Webdock and Nibrun worker principals.
 
 Canonical ICP requires `sns_root = null` and selects the fixed legacy
 `query_blocks` adapter. Any other principal selects the generic ICRC-3 adapter

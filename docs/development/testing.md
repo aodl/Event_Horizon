@@ -165,7 +165,7 @@ The integration suite builds purpose-specific mock Wasms and exercises:
   failure, planned-entry, same-profile/different-backend, and
   verification-failure cases, plus synchronous removal of the previous memo
   and funding instruction while a new live instance is pending;
-- a bounded capacity matrix: global and specific fan-out at 256 and 1,024 records, a 4,096-block/16-page backlog through the scheduler, the existing 256-target callback bound, values above `u64::MAX`, and a 2,048-decimal-digit `Nat` fixture.
+- a bounded capacity matrix: global and specific fan-out at 256 and 1,024 records, a 4,096-block backlog through the scheduler, the existing 256-target callback bound, values above `u64::MAX`, and a 2,048-decimal-digit `Nat` fixture.
 
 The capacity matrix uses batched debug-only fixture setup and the production polling path. Synthetic principals measure dispatch pressure as attempted/accepted one-way calls; they are not described as confirmed subscriber execution. The large-`Nat` case uses the real mock subscriber and confirms execution. PocketIC exposes cycle and memory deltas used in the validation report, but not a sound single aggregate instruction count across the poll's many asynchronous messages. The tested matrix is a finite envelope, not evidence of unlimited capacity.
 
