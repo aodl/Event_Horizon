@@ -1368,7 +1368,7 @@ mod target_match_tests {
                 length: 0,
                 callback: callback.clone(),
             };
-            config::LEDGER_PAGE_SIZE as usize + 1
+            config::LEGACY_ICP_PAGE_SIZE as usize + 1
         ];
         assert_eq!(
             legacy_archived(&excessive, &(0..10)).unwrap_err(),
