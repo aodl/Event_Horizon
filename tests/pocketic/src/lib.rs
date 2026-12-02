@@ -5631,20 +5631,21 @@ mod tests {
     #[test]
     #[ignore = "builds wasm and runs PocketIC"]
     fn shared_icp_multi_page_archive_catch_up_ignores_empty_first_index() -> Result<()> {
+        const PAGE: u64 = 512;
         let env = Env::new()?;
         env.poll()?;
         env.admit(7, None, 1_000_000_000)?;
         let start = env.state()?.observed_next_block;
         assert_eq!(env.state()?.admission_next_block, start);
 
-        env.append_observed_batch(DebugBatchKind::Irrelevant, 3 * 256)?;
+        env.append_observed_batch(DebugBatchKind::Irrelevant, 3 * PAGE)?;
         let live = env.append(
             account_id(Principal::from_slice(&[8]), [0; 32]),
             account_id(env.subscriber, numbered(7)),
             17,
             None,
         )?;
-        assert_eq!(live, start + 3 * 256);
+        assert_eq!(live, start + 3 * PAGE);
         update::<_, ()>(&env.pic, env.ledger, "debug_set_first_local_block", live)?;
         let calls_before = query::<_, u64>(
             &env.pic,
@@ -5686,14 +5687,15 @@ mod tests {
     #[test]
     #[ignore = "builds wasm and runs PocketIC"]
     fn shared_icp_empty_pages_ignore_all_valid_first_index_variations() -> Result<()> {
+        const PAGE: u64 = 512;
         let env = Env::new()?;
         env.poll()?;
-        env.append_ledger_batch(DebugBatchKind::Irrelevant, 4 * 256)?;
+        env.append_ledger_batch(DebugBatchKind::Irrelevant, 4 * PAGE)?;
         update::<_, ()>(
             &env.pic,
             env.ledger,
             "debug_set_first_local_block",
-            4 * 256u64,
+            4 * PAGE,
         )?;
         env.set_empty_first_overrides(vec![
             DebugEmptyFirstOverride {
@@ -5701,15 +5703,15 @@ mod tests {
                 first_block_index: 0,
             },
             DebugEmptyFirstOverride {
-                requested_start: 256,
-                first_block_index: 512,
+                requested_start: PAGE,
+                first_block_index: 2 * PAGE,
             },
             DebugEmptyFirstOverride {
-                requested_start: 512,
-                first_block_index: 1_024,
+                requested_start: 2 * PAGE,
+                first_block_index: 4 * PAGE,
             },
             DebugEmptyFirstOverride {
-                requested_start: 768,
+                requested_start: 3 * PAGE,
                 first_block_index: u64::MAX,
             },
         ])?;
@@ -5724,8 +5726,8 @@ mod tests {
         env.poll()?;
 
         let state = env.state()?;
-        assert_eq!(state.admission_next_block, 1_024);
-        assert_eq!(state.observed_next_block, 1_024);
+        assert_eq!(state.admission_next_block, 4 * PAGE);
+        assert_eq!(state.observed_next_block, 4 * PAGE);
         assert_eq!(
             query::<_, u64>(
                 &env.pic,
@@ -6051,18 +6053,19 @@ mod tests {
     #[test]
     #[ignore = "builds wasm and runs PocketIC"]
     fn economy_scheduler_releases_lane_on_archive_failure_then_catches_up() -> Result<()> {
+        const PAGE: u64 = 512;
         let env = Env::new()?;
         env.poll()?;
         env.admit(7, None, 1_000_000_000)?;
         let start = env.state()?.observed_next_block;
-        env.append_ledger_batch(DebugBatchKind::Irrelevant, 3 * 256)?;
+        env.append_ledger_batch(DebugBatchKind::Irrelevant, 3 * PAGE)?;
         let live = env.append(
             account_id(Principal::from_slice(&[8]), [0; 32]),
             account_id(env.subscriber, numbered(7)),
             29,
             None,
         )?;
-        assert_eq!(live, start + 3 * 256);
+        assert_eq!(live, start + 3 * PAGE);
         let archive = env.archive(env.ledger, live)?;
         update::<_, ()>(&env.pic, archive, "debug_set_archive_reply_limit", 0u64)?;
         env.set_scheduler_liquid_cycles_override(Some(2_000_000_000_000))?;
@@ -6085,7 +6088,7 @@ mod tests {
         assert_eq!(env.scheduler_lane_counts("poll")?[0] - starts_before, 1);
         assert!(env.public_logs()?.contains("invalid archive block count"));
         assert_eq!(env.subscriber_observation()?.pokes, 0);
-        update::<_, ()>(&env.pic, archive, "debug_set_archive_reply_limit", 256u64)?;
+        update::<_, ()>(&env.pic, archive, "debug_set_archive_reply_limit", PAGE)?;
         env.pic.advance_time(std::time::Duration::from_secs(3601));
         for _ in 0..100 {
             env.pic.tick();
@@ -6271,13 +6274,14 @@ mod tests {
     #[test]
     #[ignore = "builds wasm and runs PocketIC"]
     fn admission_at_page_end_survives_next_page_failure_and_matches_on_retry() -> Result<()> {
+        const PAGE: u64 = 512;
         let env = Env::new()?;
         env.poll()?;
         let start = env.state()?.observed_next_block;
         let compact = env.subscriber.to_text().replace('-', "");
         let memo = format!("{compact}.7").into_bytes();
         env.set_route(memo.clone(), 1_000_000_000)?;
-        env.append_ledger_batch(DebugBatchKind::Irrelevant, 255)?;
+        env.append_ledger_batch(DebugBatchKind::Irrelevant, PAGE - 1)?;
         assert_eq!(
             env.append(
                 account_id(env.faucet, [0; 32]),
@@ -6285,7 +6289,7 @@ mod tests {
                 1,
                 Some(memo),
             )?,
-            start + 255
+            start + PAGE - 1
         );
         assert_eq!(
             env.append(
@@ -6294,15 +6298,15 @@ mod tests {
                 37,
                 None,
             )?,
-            start + 256
+            start + PAGE
         );
-        env.set_legacy_reject_starts(vec![start + 256])?;
+        env.set_legacy_reject_starts(vec![start + PAGE])?;
         let poke_counts = env.poke_counts()?;
 
         env.poll()?;
 
-        assert_eq!(env.state()?.observed_next_block, start + 256);
-        assert_eq!(env.state()?.admission_next_block, start + 256);
+        assert_eq!(env.state()?.observed_next_block, start + PAGE);
+        assert_eq!(env.state()?.admission_next_block, start + PAGE);
         assert!(env.subscription(7)?.is_some());
         assert_eq!(env.poke_counts()?, poke_counts);
         assert!(env
@@ -6311,11 +6315,11 @@ mod tests {
 
         env.set_legacy_reject_starts(vec![])?;
         env.poll()?;
-        assert_eq!(env.state()?.observed_next_block, start + 257);
+        assert_eq!(env.state()?.observed_next_block, start + PAGE + 1);
         env.wait_for_matches(&[PokeMatch {
             subject: env.subscriber,
             target: WatchTarget::Subaccount(7),
-            first_block_index: start + 256,
+            first_block_index: start + PAGE,
             max_amount: candid::Nat::from(37u8),
         }])?;
         Ok(())
