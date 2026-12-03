@@ -380,6 +380,9 @@ this section describes implementation intent and is **not** a release approval.
   Later failure retains earlier committed blocks. An unfinished unit is
   re-fetched from the durable cursor. A maximum-width declaration remains one
   atomic publication of at most 256 relations.
+  The physical rollback boundary is still the IC message execution: several
+  block units may share a callback, and a trap before its next await or return
+  rolls all those units back together. No cursor passes unfinished block work.
 - Final global membership is paginated in 16-principal slices. On shared ICP,
   current globals qualify after successful activity except for a genuinely
   new global admitted on the final block. Existing/repeated globals qualify.
