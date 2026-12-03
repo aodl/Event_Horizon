@@ -208,7 +208,7 @@ fn canonical_disabled_poke_leaves_autonomous_poll_intact() -> Result<()> {
     Ok(())
 }
 
-#[derive(CandidType, Deserialize)]
+#[derive(Debug, CandidType, Deserialize)]
 struct PokeHistorianGate {
     entered: u64,
     waiting: bool,
@@ -220,6 +220,48 @@ fn poke_historian_gate(env: &Env) -> Result<PokeHistorianGate> {
 
 fn set_poke_historian_gate(env: &Env, hold: bool) -> Result<()> {
     update(&env.pic, env.historian, "debug_route_gate", hold)
+}
+
+#[test]
+#[ignore = "upgrades a scheduled poll with durable cursor progress and abandoned matching scratch"]
+fn upgrade_abandons_incomplete_poll_scratch_and_recovers_from_committed_cursor() -> Result<()> {
+    use std::time::Duration;
+    let (env, callers) = canonical_worker_environment()?;
+    env.admit(7, None, 10 * ICP_E8S)?;
+    set_poke_historian_gate(&env, true)?;
+    let first = env.append(
+        account_id(env.subscriber_second, [0; 32]),
+        account_id(env.subscriber, numbered(7)),
+        10,
+        None,
+    )?;
+    env.append_account_admission_for(env.subscriber, 8, None, 10 * ICP_E8S)?;
+    let gate_entries = poke_historian_gate(&env)?.entered;
+    update::<_, ()>(
+        &env.pic,
+        env.event_horizon,
+        "debug_start_schedulers",
+        (),
+    )?;
+    worker_poke(&env.pic, env.event_horizon, callers[0])?;
+    wait_for_poke_test(&env.pic, "pending Historian after a committed matching prefix", || {
+        let gate = poke_historian_gate(&env)?;
+        Ok(gate.entered > gate_entries && gate.waiting)
+    }).with_context(|| format!("state={:?} gate={:?} logs={:?}", env.state(), poke_historian_gate(&env), env.public_logs()))?;
+    assert_eq!(env.state()?.observed_next_block, first + 1);
+    assert_eq!(env.subscriber_observation()?.pokes, 0);
+
+    env.upgrade_same_debug_wasm()?;
+    assert_eq!(env.state()?.observed_next_block, first + 1);
+    set_poke_historian_gate(&env, false)?;
+    update::<_, ()>(&env.pic, env.event_horizon, "debug_start_schedulers", ())?;
+    env.pic.advance_time(Duration::from_secs(3_601));
+    wait_for_poke_test(&env.pic, "post-upgrade recovery of unfinished admission", || {
+        Ok(env.state()?.observed_next_block >= first + 2)
+    }).with_context(|| format!("state={:?} gate={:?} logs={:?}", env.state(), poke_historian_gate(&env), env.public_logs()))?;
+    assert!(env.subscription(8)?.is_some());
+    assert_eq!(env.subscriber_observation()?.pokes, 0);
+    Ok(())
 }
 
 #[test]
@@ -464,7 +506,8 @@ fn legacy_page_instruction_exhaustion_resumes_from_committed_prefix() -> Result<
     assert!(env.subscription(7)?.is_none());
     assert!(demo()?.is_none());
     assert_eq!(env.scheduler_lane_state("poll")?, [false, true]);
-    assert_eq!(env.scheduler_lane_counts("poll")?[0], 1);
+    // The bounded scratch-cleanup pass now uses the existing poll timer too.
+    assert!(env.scheduler_lane_counts("poll")?[0] >= 1);
     pic.advance_time(Duration::from_secs(3601));
     wait_for_poke_test(pic, "smaller pages without an external wake", || {
         Ok(env.state()?.observed_next_block == demo_block + 1
@@ -474,6 +517,6 @@ fn legacy_page_instruction_exhaustion_resumes_from_committed_prefix() -> Result<
     assert_eq!(env.state()?.subscriptions, 1);
     assert!(env.subscription(7)?.is_some());
     assert!(demo()?.is_some());
-    assert_eq!(env.scheduler_lane_counts("poll")?, [2, 0]);
+    assert_eq!(env.scheduler_lane_counts("poll")?[1], 0);
     Ok(())
 }

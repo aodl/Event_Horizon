@@ -348,3 +348,182 @@ for design review, not a production release.
 The locked backend unit suite also passed all 107 tests, including the
 independent randomized matching oracle. The instruction-exhaustion PocketIC
 case and these checks validate the prototype only within the stated bounds.
+
+## Bounded-processing implementation under validation
+
+The review decision permits abandoning unfinished notification hints after an
+unexpected interruption. The worktree now implements the following design;
+this section describes implementation intent and is **not** a release approval.
+
+- Stable memory 16 stores a generation, active attempt, recovery limit, retry
+  deadline, cleanup flag and progress timestamp. A Ledger attempt is recorded
+  before its suspending call. Ordinary returned errors do not reduce its bound.
+  A rejected or stalled generation conservatively halves a retained request
+  (legacy ICP or generic ICRC-3) and delays retry for 3,600 seconds. The
+  generic request and response-validation ceiling remains 256; its effective
+  recovery request may be smaller. The reason remains unclassified
+  unless the platform rejection establishes resource exhaustion. Upgrade
+  startup retires an active generation and resumes from the durable cursor.
+- Stable memories 17 and 18 hold temporary per-poll recipient metadata and
+  separately keyed subject-qualified targets. The 256-target cap applies per
+  recipient. Arbitrary-precision Nat maxima remain in target values.
+  Generation keys fence abandoned hints; bounded cleanup precedes a new poll.
+  Scratch is neither a delivery queue nor a promise to retry notification.
+- The existing account-prefixed relation map is traversed eight relations at
+  a time. Canonical ICP retains its identity order; generic ICRC-3 retains its
+  self-first order. A real self-call separates batches. The poll lane is the
+  sole writer, so an earlier block finishes matching before a later admission.
+- Legacy and generic observed pages retain their 512/256 request and response
+  bounds. A fetched page now uses contiguous **single-block commit units**.
+  Each block finishes matching, stages a complete Faucet declaration, then
+  publishes that declaration, measurement evidence and cursor in one message.
+  Later failure retains earlier committed blocks. An unfinished unit is
+  re-fetched from the durable cursor. A maximum-width declaration remains one
+  atomic publication of at most 256 relations.
+- Final global membership is paginated in 16-principal slices. On shared ICP,
+  current globals qualify after successful activity except for a genuinely
+  new global admitted on the final block. Existing/repeated globals qualify.
+  On generic instances, membership is recorded at the observed-ledger and
+  admission boundary.
+- Dispatch walks eight recipients per message, global-first and then
+  specific-only. A recipient's one-way call and transient iterator progress
+  occur in the same message. A trapped message rolls back its queued call;
+  completed messages commit theirs. An unexpected interruption abandons
+  remaining hints. Planned continuations finish normal one-attempt dispatch.
+- The existing poll timer supervises its child and acts as a watchdog.
+  Funding and pricing activity also audits a stalled poll owner. Generation
+  checks fence stale continuations before publication or send. No new recurring
+  timer, public application method, dependency or Ledger request is added.
+  Two hidden self-only runtime methods are rejected at ingress and checked at
+  runtime; the production Wasm audit lists them explicitly.
+  A trapped timer callback can leave a heap slot referring to a timer already
+  consumed by the platform. Independent lane activity replaces the slot when
+  its recorded due time has passed.
+
+This bounds individual continuation batches, not total work or total stable
+storage. Physical stable-memory exhaustion, unavailable cycles, a permanently
+invalid Ledger/archive, or a platform unable to execute supervision can still
+prevent progress. Admission publication and large Nat payload headroom require
+measured PocketIC evidence before the candidate can be considered ready.
+Oversized one-way hints are skipped with a diagnostic rather than blocking
+authoritative Ledger progress.
+
+### Focused execution evidence
+
+The initial bounded fixtures used a debug build retained outside the Git
+repository at `/home/codexdev/legacy-icp-recovery-evidence/recovery-bounded-debug-2.wasm`
+with SHA-256 `783cdd356e9de08597de5066359b262c7311352d72156fd8df1ba8a27d0678f6`.
+The generic exhaustion fixture used the subsequent debug build at
+`/home/codexdev/legacy-icp-recovery-evidence/recovery-bounded-debug-3.wasm`,
+SHA-256 `6ee6db1dff86ec388bf9329c97610cd313ddd455bbd94a3f7d8f4cf174d8f4d2`.
+The second build includes separate persistent generic recovery reduction.
+The first build precedes a source-only removal of two needless self-call
+argument borrows; their Candid argument values are identical.
+The watcher-continuation fault used `recovery-bounded-debug-4.wasm`, SHA-256
+`0dc96f29415fc772c29130d5ce09508814af9f628a51f51beeb616429195491f`.
+The cleanup fault used `recovery-bounded-debug-6.wasm`, SHA-256
+`a4552776bdc6d36820df1011a564cf30d5799ac5b4088ba7d6455405243396b6`.
+After moving test-only overlap instrumentation past cleanup, both the overlap
+regression and cleanup fault passed again with `recovery-bounded-debug-8.wasm`,
+SHA-256 `02b0044b29fe655b137a5c0ed0c15c776cc332a6d13fe2a96b09dd79b1399a6c`.
+
+- The original genuine exhaustion regression passed again. PocketIC returned
+  `IC0522` at the actual 40,000,000,000-instruction limit in the Ledger reply
+  callback. Cursor 512 survived; the failing page's tentative admission and
+  demo record rolled back. The retained 512-block attempt selected 256, and
+  the delayed retry finished without an external poke. This fault is explicit
+  debug-only instruction burning, not natural-workload exhaustion.
+- A generic ICRC-3 fixture also returned genuine `IC0522` at the same
+  40-billion-instruction message limit after a 256-block observed reply.
+  Its durable marker identified `ObservedIcrc / cursor 0 / requested 256`.
+  Recovery selected an effective request size of 128, waited the ordinary
+  3,600-second recovery interval, and processed all 256 blocks without a
+  worker wake. The fixed 256-block response-validation ceiling was unchanged.
+  The instruction burn is debug-only and does not establish a natural
+  workload threshold.
+- A separate shared ICP fixture returned genuine `IC0522` in the second
+  watcher continuation. The first eight-watcher scratch slice had committed
+  before its self-call; the second slice rolled back. The retained attempt
+  reduced 512 to 256. After cleanup and the delayed retry, the cursor passed
+  the one matching block and exactly 128 synthetic notification attempts were
+  recorded, with none before recovery. Its receipt is preserved in
+  `docs/codex/evidence/reader-recovery-watcher-instruction-exhaustion.txt`.
+- A maximum 256-relation Faucet declaration against 8,192 pre-existing
+  relations passed. Its entire publication used 46,072,823 instructions;
+  total instructions in that message reached 73,240,577. This is substantial
+  headroom against 40 billion for that fixture, but it cannot prove a bound
+  at arbitrary future storage occupancy. The test recorded 96,624,376 net
+  cycles consumed during the operation; this includes fixture activity.
+- PocketIC rolled back a queued one-way notification when the dispatch
+  message deliberately trapped. The cursor written in that same callback
+  also rolled back; a previously committed admission cursor remained. The
+  test observed zero subscriber pokes. Thus a separate attempted-call journal
+  is unnecessary for normal planned continuations. The fault is debug-only
+  trap injection, not natural resource exhaustion.
+- The existing earliest-block/threshold/namespace regression passed across
+  pages and an upgrade. A synthetic global fanout passed for 256 and 1,024
+  recipients, with exactly one accepted one-way attempt per recipient. The
+  1,024-recipient fixture consumed 9,169,584,889 net cycles, including its
+  entire local exercise; it is not a per-page execution-cost estimate.
+- A controlled Historian interleaving fixture held a scheduled poll after an
+  earlier matching block had committed. Upgrading the debug backend discarded
+  its incomplete hint generation; after restoring debug schedulers and
+  releasing the gate, the unfinished admission committed from the preserved
+  cursor without notifying from the abandoned scratch. The debug build does
+  not automatically start timers on upgrade; production `post_upgrade` does.
+- All 111 backend unit tests passed, including the randomized matching oracle
+  and a new comparison between independent heap aggregation and stable
+  scratch aggregation at multiple watcher batch boundaries.
+- A 4,096-block generic observed backlog completed under the scheduler with
+  the unchanged 256-block normal ceiling. The fixture measured 1,692,490,638
+  net cycles across the exercise, including concurrently active funding and
+  pricing lanes. Total stable-memory high-water rose by 16,777,216 bytes
+  (134,283,264 to 151,060,480); the fixture does not isolate a scratch-only
+  allocation. The prior post-await poll trap recovery regression also passed.
+- A debug-only cleanup fault genuinely exhausted the timer message's
+  40-billion-instruction limit after a bounded scratch deletion attempt.
+  The initial run exposed a stale poll-timer slot: the platform had consumed
+  the timer while the callback's heap slot removal rolled back. After the
+  audit was changed to replace past-due slots, the same fixture passed. It
+  retained the earlier committed cursor and one notification, then processed
+  a later matching transfer after the existing hourly recovery opportunity
+  with exactly one additional notification. It needed no worker poke. This
+  shows recovery while the independent funding/pricing timers function; a
+  simultaneous failure of all such timers is not established by this test.
+
+The first upgrade-fixture attempts used a frozen ordinary Historian instead
+of the controlled interleaving fixture, then omitted the debug-only scheduler
+restart. They were fixture setup failures and were corrected without changing
+the production recovery logic. The dispatch test initially expected a cursor
+written in the trapping callback to survive; its assertion was corrected to
+the actual message-atomic rollback observed in PocketIC.
+
+### Scope and remaining gates
+
+This candidate changes about 900 production source lines including the two
+new small stable-state modules. IDs 16-18 are new; IDs 0-15 and their encodings
+remain untouched. The legacy ceiling stays 512 and the generic response
+validation stays 256. There are no new dependencies, external Ledger calls,
+public Candid methods, worker changes or financial-policy changes. A healthy
+scheduled poll adds one supervised self-call; watcher and global slices and
+recipient dispatch add self-calls only when their fixed batches are full.
+The exact ordinary near-tip cycle and instruction delta against the deployed
+512-block module has not yet been measured.
+
+Focused cases have not yet exercised a failed supervising callback with
+populated scratch,
+repeated size-one failures, outgoing queue saturation, or maximum-size generic
+Nat payloads under PocketIC. No full PocketIC matrix, historical production
+upgrade rehearsal, strict canonical reproducibility gate or canonical frontend
+hash-pin update has been completed for this revision. A local noncanonical
+production build passed the exact export audit; its shrunk SHA-256 is
+`c269ea3adcdbc6cae926f88bcf554969b4e800ad34a0d28a3c2740a394c408e9`.
+It is retained outside Git for inspection and is **not a release artifact**.
+
+The implementation therefore remains a draft safety candidate. Independent
+review should focus on the message-atomic publication boundary, persistent
+generation fencing, cleanup liveness and the cost of the extra self-calls.
+No claim of guaranteed progress is made at physical storage exhaustion,
+unavailable cycles, permanently bad Ledger/archive responses, or when the
+platform cannot execute recovery messages. Further 1,024/2,000-block trials
+and adaptive sizing remain deferred.

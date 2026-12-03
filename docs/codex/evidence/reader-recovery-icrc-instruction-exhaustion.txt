@@ -1,0 +1,16 @@
+PocketIC generic ICRC-3 reader recovery regression
+UTC date: 2026-12-03
+Debug Wasm SHA-256: 6ee6db1dff86ec388bf9329c97610cd313ddd455bbd94a3f7d8f4cf174d8f4d2
+Test: generic_icrc_instruction_exhaustion_reduces_request_without_changing_256_validation_ceiling
+Result: passed, 24.13 seconds local simulator time
+
+The debug fixture intentionally burned instructions after reading a 256-block
+ICRC-3 page. PocketIC's actual rejection was:
+
+POLL_EXECUTION_INTERRUPTED call rejected: 5 - IC0522: Error from Canister x556p-cd777-77777-aaada-cai: Canister exceeded the limit of 40000000000 instructions for single message execution..
+READER_ATTEMPT_INTERRUPTED stream=ObservedIcrc cursor=0 attempted=256 retry_limit=128
+
+The cursor remained at 0 after the rejected execution. After the existing
+3,600-second delayed retry, it advanced through block 255 to 256 without an
+external wake. The ICRC-3 response-validation ceiling remained 256. The fault
+is explicit debug-only instruction burning, not a natural workload estimate.

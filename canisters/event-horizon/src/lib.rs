@@ -17,7 +17,9 @@ mod logging;
 mod memo;
 mod polling;
 mod pricing;
+mod recovery;
 mod scheduler;
+mod scratch;
 mod state;
 mod subscription;
 mod surplus;
@@ -155,6 +157,14 @@ fn authorised_poke(caller: Principal) -> Option<PokeWake> {
 
 #[ic_cdk::inspect_message]
 fn inspect_message() {
+    // A hidden Candid method is still a Wasm export. Ingress may never call
+    // the self-only poll supervisor, even when sent by an authorised worker.
+    if matches!(
+        ic_cdk::api::msg_method_name().as_str(),
+        scheduler::INTERNAL_POLL_METHOD | scheduler::INTERNAL_YIELD_METHOD
+    ) {
+        return;
+    }
     if ic_cdk::api::msg_method_name() != "poke"
         || authorised_poke(ic_cdk::api::msg_caller()).is_some()
     {
@@ -232,6 +242,7 @@ mod debug {
     #[ic_cdk::post_upgrade(decode_with = "decode_poke_upgrade")]
     fn post_upgrade(callers: Option<Vec<Principal>>) {
         restore_poke_callers(callers);
+        recovery::recover_upgrade(ic_cdk::api::time());
     }
 
     #[derive(CandidType, Deserialize)]

@@ -5,8 +5,39 @@ use std::{
 
 use crate::{
     cadence::{next_mode, PollingMode},
-    config, funding, logging, polling, pricing, state,
+    config, funding, logging, polling, pricing, recovery, scratch, state,
 };
+
+pub const INTERNAL_POLL_METHOD: &str = "<event horizon internal> supervised_poll";
+pub const INTERNAL_YIELD_METHOD: &str = "<event horizon internal> poll_yield";
+
+#[ic_cdk::update(name = "<event horizon internal> poll_yield", hidden = true)]
+fn poll_yield(generation: u64) {
+    if ic_cdk::api::msg_caller() != ic_cdk::api::canister_self() || !recovery::active(generation) {
+        ic_cdk::trap("unauthorised or stale poll continuation");
+    }
+}
+
+pub(crate) async fn yield_reader(generation: u64) -> Result<(), String> {
+    if !recovery::active(generation) {
+        return Err("stale reader generation".into());
+    }
+    let call =
+        ic_cdk::call::Call::unbounded_wait(ic_cdk::api::canister_self(), INTERNAL_YIELD_METHOD)
+            .with_arg(generation);
+    if ic_cdk::api::canister_liquid_cycle_balance()
+        < config::RESERVE_PROTECTION_CYCLES.saturating_add(call.get_cost())
+    {
+        return Err("reserve protection before poll continuation".into());
+    }
+    recovery::touch(generation);
+    call.await
+        .map_err(|error| format!("poll continuation: {error}"))?;
+    if !recovery::active(generation) {
+        return Err("stale reader generation".into());
+    }
+    Ok(())
+}
 
 thread_local! {
     static POLL_TIMER: RefCell<Option<(ic_cdk_timers::TimerId, u64)>> = const { RefCell::new(None) };
@@ -17,6 +48,7 @@ thread_local! {
     static LAST_ADMISSION_START: Cell<Option<u64>> = const { Cell::new(None) };
     static POLL_RETRY_AT: Cell<u64> = const { Cell::new(0) };
     static POLL_RUNNING: Cell<bool> = const { Cell::new(false) };
+    static POLL_TOKEN: Cell<u64> = const { Cell::new(0) };
     static FUNDING_RUNNING: Cell<bool> = const { Cell::new(false) };
     static PRICING_RUNNING: Cell<bool> = const { Cell::new(false) };
     #[cfg(feature = "debug_api")]
@@ -33,6 +65,8 @@ thread_local! {
     static DEBUG_PRICING_STARTS: Cell<u64> = const { Cell::new(0) };
     #[cfg(feature = "debug_api")]
     static DEBUG_POLL_BUSY: Cell<u64> = const { Cell::new(0) };
+    #[cfg(feature = "debug_api")]
+    static DEBUG_EXHAUST_CLEANUP_UNTIL: Cell<u64> = const { Cell::new(0) };
     #[cfg(feature = "debug_api")]
     static DEBUG_FUNDING_BUSY: Cell<u64> = const { Cell::new(0) };
     #[cfg(feature = "debug_api")]
@@ -77,21 +111,33 @@ impl Lane {
         // Construct the armed guard only after acquisition; a rejected contender
         // must not drop a guard that releases another worker's lane.
         if acquired {
+            let owner = if matches!(self, Self::Poll) {
+                POLL_TOKEN.with(|token| {
+                    let next = token.get().wrapping_add(1).max(1);
+                    token.set(next);
+                    next
+                })
+            } else {
+                0
+            };
             Some(LaneGuard {
                 lane: self,
                 armed: true,
+                owner,
             })
         } else {
             None
         }
     }
 
-    fn clear_running(self) {
+    fn clear_running(self, owner: u64) -> bool {
         match self {
-            Self::Poll => POLL_RUNNING.with(|flag| flag.set(false)),
-            Self::Funding => FUNDING_RUNNING.with(|flag| flag.set(false)),
-            Self::Pricing => PRICING_RUNNING.with(|flag| flag.set(false)),
+            Self::Poll if POLL_TOKEN.get() == owner => POLL_RUNNING.set(false),
+            Self::Poll => return false,
+            Self::Funding => FUNDING_RUNNING.set(false),
+            Self::Pricing => PRICING_RUNNING.set(false),
         }
+        true
     }
 
     fn has_timer(self) -> bool {
@@ -129,11 +175,16 @@ impl Lane {
 struct LaneGuard {
     lane: Lane,
     armed: bool,
+    owner: u64,
 }
 
 impl LaneGuard {
+    fn owns(&self) -> bool {
+        !matches!(self.lane, Lane::Poll) || POLL_TOKEN.get() == self.owner
+    }
+
     fn finish(mut self) {
-        self.lane.clear_running();
+        self.lane.clear_running(self.owner);
         self.armed = false;
     }
 }
@@ -143,10 +194,13 @@ impl Drop for LaneGuard {
         if !self.armed {
             return;
         }
+        if !self.owns() {
+            return;
+        }
         if matches!(self.lane, Lane::Poll) {
             POLL_WAKE_PENDING.with(|pending| pending.set(false));
         }
-        self.lane.clear_running();
+        self.lane.clear_running(self.owner);
         if !self.lane.has_timer() {
             self.lane.schedule_recovery();
         }
@@ -244,6 +298,7 @@ async fn run_pricing_timer() {
     PRICING_TIMER.with_borrow_mut(|slot| {
         slot.take();
     });
+    audit_poll_supervisor();
     let Some(guard) = Lane::Pricing.try_acquire() else {
         debug_note_busy(Lane::Pricing);
         schedule_pricing(Duration::from_secs(1));
@@ -344,11 +399,15 @@ impl Drop for AdmissionAttempt {
 // The existing timer owns the guard. A child method trap, including a
 // failure during its cleanup, cannot roll back the parent's committed guard.
 #[ic_cdk::update(name = "<event horizon internal> supervised_poll", hidden = true)]
-async fn supervised_poll() {
+async fn supervised_poll(generation: u64) {
     if ic_cdk::api::msg_caller() != ic_cdk::api::canister_self() {
         ic_cdk::trap("internal poll requires the canister caller");
     }
-    polling::run_poll().await;
+    if !recovery::active(generation) {
+        ic_cdk::trap("stale internal poll generation");
+    }
+    polling::run_poll(generation).await;
+    recovery::complete(generation);
 }
 
 async fn run_poll_timer() {
@@ -357,31 +416,71 @@ async fn run_poll_timer() {
     });
     let Some(guard) = Lane::Poll.try_acquire() else {
         debug_note_busy(Lane::Poll);
-        // The owner schedules either the next poll or delayed recovery.
+        audit_poll_supervisor();
         return;
     };
     // Consume only wakes received before acquiring the lane. A wake that
     // arrives across an await belongs to the next scan.
     POLL_WAKE_PENDING.with(|pending| pending.set(false));
-    debug_note_start(Lane::Poll);
-    maybe_debug_exercise_overlap(Lane::Poll).await;
     if refresh_polling_mode() == PollingMode::ReserveProtection {
         POLL_WAKE_PENDING.with(|pending| pending.set(false));
         schedule_poll(Duration::from_secs(config::RESERVE_RECHECK_SECONDS));
         guard.finish();
         return;
     }
+    if recovery::read().cleaning {
+        let done = scratch::clear_batch(8);
+        #[cfg(feature = "debug_api")]
+        if DEBUG_EXHAUST_CLEANUP_UNTIL.get() > ic_cdk::api::time() {
+            loop {
+                std::hint::black_box(ic_cdk::api::performance_counter(0));
+            }
+        }
+        if done {
+            recovery::finish_cleaning();
+        }
+        // Each bounded cleanup batch makes durable progress, so the next may
+        // use the same existing timer without an artificial one-second stall.
+        schedule_poll(Duration::ZERO);
+        guard.finish();
+        return;
+    }
+    let now = ic_cdk::api::time();
+    if recovery::read().retry_at > now {
+        schedule_poll(Duration::from_nanos(recovery::read().retry_at - now));
+        guard.finish();
+        return;
+    }
+    let Some(generation) = recovery::begin(now) else {
+        schedule_poll(Duration::from_secs(config::RESERVE_RECHECK_SECONDS));
+        guard.finish();
+        return;
+    };
+    debug_note_start(Lane::Poll);
+    maybe_debug_exercise_overlap(Lane::Poll).await;
+    // The same existing poll timer also supervises the suspended parent. A
+    // stalled child is retired by generation before any replacement can run.
+    schedule_poll(Duration::from_secs(config::RESERVE_RECHECK_SECONDS));
     let trap_after_await = take_debug_post_await_trap(Lane::Poll);
     // Guaranteed reply to a self-call: the owner never starts another scan
     // while a delayed child can still publish an older continuation.
-    let result = ic_cdk::call::Call::unbounded_wait(
-        ic_cdk::api::canister_self(),
-        "<event horizon internal> supervised_poll",
-    )
-    .await;
+    let result =
+        ic_cdk::call::Call::unbounded_wait(ic_cdk::api::canister_self(), INTERNAL_POLL_METHOD)
+            .with_arg(generation)
+            .await;
+    if !guard.owns() {
+        return;
+    }
     if let Err(error) = result {
         ic_cdk::println!("POLL_EXECUTION_INTERRUPTED {error}");
-        polling::recover_interrupted_legacy_attempt();
+        if let Some((attempt, limit)) = recovery::interrupt(generation, ic_cdk::api::time()) {
+            ic_cdk::println!(
+                "READER_ATTEMPT_INTERRUPTED stream={:?} cursor={} attempted={} retry_limit={limit}",
+                attempt.reader,
+                attempt.cursor,
+                attempt.length
+            );
+        }
         POLL_WAKE_PENDING.set(false);
         let delay = Duration::from_secs(config::RESERVE_RECHECK_SECONDS);
         POLL_RETRY_AT.set(ic_cdk::api::time().saturating_add(delay.as_nanos() as u64));
@@ -392,6 +491,45 @@ async fn run_poll_timer() {
     maybe_debug_trap_after_await(trap_after_await, "poll");
     schedule_next_poll(refresh_polling_mode());
     guard.finish();
+}
+
+fn audit_poll_supervisor() {
+    if !POLL_RUNNING.get() {
+        let now = ic_cdk::api::time();
+        // A timer callback can trap before replacing its own slot. Its heap
+        // write rolls back, while the platform has already consumed the timer.
+        // Independent funding/pricing activity must replace that stale slot.
+        let stale = POLL_TIMER.with_borrow(|slot| slot.is_none_or(|(_, due)| due <= now));
+        if stale {
+            POLL_TIMER.with_borrow_mut(|slot| {
+                if let Some((id, _)) = slot.take() {
+                    ic_cdk_timers::clear_timer(id);
+                }
+            });
+            schedule_poll(Duration::ZERO);
+        }
+        return;
+    }
+    let now = ic_cdk::api::time();
+    let state = recovery::read();
+    let deadline = state
+        .last_progress_ns
+        .saturating_add(config::RESERVE_RECHECK_SECONDS * 1_000_000_000);
+    if state.active && now < deadline {
+        schedule_poll(Duration::from_nanos(deadline - now));
+        return;
+    }
+    if state.active {
+        ic_cdk::println!("POLL_SUPERVISOR_STALLED generation={}", state.generation);
+        let _ = recovery::interrupt(state.generation, now);
+    }
+    // A late old callback can still arrive. It checks the stable generation,
+    // while its old LaneGuard cannot release a newer owner after this token bump.
+    POLL_TOKEN.set(POLL_TOKEN.get().wrapping_add(1).max(1));
+    POLL_RUNNING.set(false);
+    POLL_WAKE_PENDING.set(false);
+    let wait = recovery::read().retry_at.saturating_sub(now);
+    schedule_poll(Duration::from_nanos(wait));
 }
 
 fn schedule_poll(delay: Duration) {
@@ -417,6 +555,7 @@ async fn run_funding_timer() {
     FUNDING_TIMER.with_borrow_mut(|slot| {
         slot.take();
     });
+    audit_poll_supervisor();
     let Some(guard) = Lane::Funding.try_acquire() else {
         debug_note_busy(Lane::Funding);
         schedule_funding(Duration::from_secs(60));
@@ -497,6 +636,7 @@ fn schedule_next_poll(mode: PollingMode) {
 }
 
 pub fn start() {
+    recovery::recover_upgrade(ic_cdk::api::time());
     let mode = refresh_polling_mode();
     if mode == PollingMode::ReserveProtection {
         schedule_poll(Duration::from_secs(config::RESERVE_RECHECK_SECONDS));
@@ -510,7 +650,12 @@ pub fn start() {
 
 #[cfg(feature = "debug_api")]
 pub async fn debug_poll_once() {
-    polling::run_poll().await;
+    while !scratch::clear_batch(8) {}
+    recovery::finish_cleaning();
+    if let Some(generation) = recovery::begin(ic_cdk::api::time()) {
+        polling::run_poll(generation).await;
+        recovery::complete(generation);
+    }
 }
 
 #[cfg(feature = "debug_api")]
@@ -528,6 +673,12 @@ pub async fn debug_pricing_once() {
 #[cfg(feature = "debug_api")]
 pub fn debug_start() {
     start();
+}
+
+#[cfg(feature = "debug_api")]
+#[ic_cdk::update]
+fn debug_exhaust_cleanup_once() {
+    DEBUG_EXHAUST_CLEANUP_UNTIL.set(ic_cdk::api::time().saturating_add(1_000_000_000));
 }
 
 #[cfg(feature = "debug_api")]

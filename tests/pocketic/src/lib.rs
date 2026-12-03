@@ -4649,6 +4649,240 @@ mod tests {
     }
 
     #[test]
+    #[ignore = "builds debug Wasm and measures a maximum declaration over a populated stable map"]
+    fn maximum_range_publication_with_8192_existing_relations() -> Result<()> {
+        let env = Env::new()?;
+        env.price_once()?;
+        env.poll()?;
+        env.seed_subscribers("specific", 8192)?;
+        let before = env.pic.cycle_balance(env.event_horizon);
+        let status_before = env
+            .pic
+            .canister_status(env.event_horizon, None)
+            .map_err(|error| anyhow!("status before populated admission: {error:?}"))?;
+        env.admit_range(0, 255, None, 2_000_000_000)?;
+        let status_after = env
+            .pic
+            .canister_status(env.event_horizon, None)
+            .map_err(|error| anyhow!("status after populated admission: {error:?}"))?;
+        assert_eq!(env.state()?.subscriptions, 8192 + 256);
+        assert!(env.subscription(0)?.is_some());
+        assert!(env.subscription(255)?.is_some());
+        let logs = env.public_logs()?;
+        assert!(
+            logs.contains("ADMISSION_COMMIT_INSTRUCTIONS relations=256"),
+            "{logs}"
+        );
+        println!(
+            "populated_maximum_range cycles_consumed={} stable_before={} stable_after={} logs={logs}",
+            before.saturating_sub(env.pic.cycle_balance(env.event_horizon)),
+            status_before.memory_metrics.stable_memory_size,
+            status_after.memory_metrics.stable_memory_size,
+        );
+        Ok(())
+    }
+
+    #[test]
+    #[ignore = "checks PocketIC rollback of a one-way send in a trapping dispatch message"]
+    fn trapped_dispatch_rolls_back_its_message_cursor_and_unsent_hint() -> Result<()> {
+        let env = Env::new()?;
+        env.price_once()?;
+        env.poll()?;
+        env.admit(7, None, 2_000_000_000)?;
+        let before = env.state()?.observed_next_block;
+        let block = env.append(
+            account_id(Principal::from_slice(&[9]), [0; 32]),
+            account_id(env.subscriber, numbered(7)),
+            10,
+            None,
+        )?;
+        assert_eq!(block, before);
+        update::<_, ()>(&env.pic, env.event_horizon, "debug_trap_dispatch_once", ())?;
+        assert!(env.poll().is_err());
+        for _ in 0..10 {
+            env.pic.tick();
+        }
+        // The block and the attempted one-way send were in the same callback
+        // execution. Both roll back; the earlier admitted cursor survives.
+        assert_eq!(env.state()?.observed_next_block, before);
+        assert_eq!(env.subscriber_observation()?.pokes, 0);
+        Ok(())
+    }
+
+    #[test]
+    #[ignore = "genuinely exhausts a generic ICRC-3 reply callback and recovers at 128"]
+    fn generic_icrc_instruction_exhaustion_reduces_request_without_changing_256_validation_ceiling(
+    ) -> Result<()> {
+        let env = Env::new_two_ledgers_for_capacity()?;
+        env.poll()?;
+        env.append_observed_batch(DebugBatchKind::Irrelevant, 256)?;
+        env.pic
+            .update_call(
+                env.event_horizon,
+                Principal::anonymous(),
+                "debug_exhaust_icrc_at",
+                candid::encode_args((0u64, 256u64))?,
+            )
+            .map_err(|error| anyhow!("arm ICRC-3 exhaustion: {error:?}"))?;
+        env.set_scheduler_liquid_cycles_override(Some(2_000_000_000_000))?;
+        update::<_, ()>(&env.pic, env.event_horizon, "debug_start_schedulers", ())?;
+        for _ in 0..30 {
+            env.pic.tick();
+            if env.public_logs()?.contains("attempted=256 retry_limit=128") {
+                break;
+            }
+        }
+        let logs = env.public_logs()?;
+        assert!(logs.contains("IC0522"), "{logs}");
+        assert!(logs.contains("attempted=256 retry_limit=128"), "{logs}");
+        println!(
+            "generic_reader_recovery={}",
+            logs.lines()
+                .filter(
+                    |line| line.contains("IC0522") || line.contains("READER_ATTEMPT_INTERRUPTED")
+                )
+                .collect::<Vec<_>>()
+                .join(" | ")
+        );
+        assert_eq!(env.state()?.observed_next_block, 0);
+        env.pic.advance_time(std::time::Duration::from_secs(3_601));
+        for _ in 0..40 {
+            env.pic.tick();
+            if env.state()?.observed_next_block == 256 {
+                break;
+            }
+        }
+        assert_eq!(env.state()?.observed_next_block, 256);
+        Ok(())
+    }
+
+    #[test]
+    #[ignore = "genuinely exhausts the second watcher continuation after first scratch writes commit"]
+    fn watcher_continuation_instruction_exhaustion_discards_old_scratch() -> Result<()> {
+        #[derive(CandidType)]
+        struct Seed {
+            subject: Principal,
+            start: u64,
+            count: u64,
+        }
+        let env = Env::new()?;
+        env.poll()?;
+        update::<_, ()>(
+            &env.pic,
+            env.event_horizon,
+            "debug_seed_external",
+            Seed {
+                subject: env.subscriber,
+                start: 0,
+                count: 128,
+            },
+        )?;
+        let first = env.append(
+            account_id(Principal::from_slice(&[91, 1]), [0; 32]),
+            account_id(env.subscriber, numbered(7)),
+            20,
+            None,
+        )?;
+        update::<_, ()>(
+            &env.pic,
+            env.event_horizon,
+            "debug_exhaust_watcher_continuation",
+            (),
+        )?;
+        env.set_scheduler_liquid_cycles_override(Some(2_000_000_000_000))?;
+        update::<_, ()>(&env.pic, env.event_horizon, "debug_start_schedulers", ())?;
+        for _ in 0..40 {
+            env.pic.tick();
+            if env.public_logs()?.contains("attempted=512 retry_limit=256") {
+                break;
+            }
+        }
+        let logs = env.public_logs()?;
+        assert!(logs.contains("IC0522"), "{logs}");
+        assert!(logs.contains("attempted=512 retry_limit=256"), "{logs}");
+        assert_eq!(env.state()?.observed_next_block, first);
+        assert_eq!(env.poke_counts()?[0], 0);
+        env.pic.advance_time(std::time::Duration::from_secs(3_601));
+        for _ in 0..60 {
+            env.pic.tick();
+            if env.state()?.observed_next_block == first + 1 {
+                break;
+            }
+        }
+        assert_eq!(env.state()?.observed_next_block, first + 1);
+        assert_eq!(env.poke_counts()?[0], 128);
+        println!(
+            "watcher_continuation_recovery={}",
+            logs.lines()
+                .filter(
+                    |line| line.contains("IC0522") || line.contains("READER_ATTEMPT_INTERRUPTED")
+                )
+                .collect::<Vec<_>>()
+                .join(" | ")
+        );
+        Ok(())
+    }
+
+    #[test]
+    #[ignore = "genuinely exhausts a bounded scratch cleanup timer and checks autonomous recovery"]
+    fn scratch_cleanup_instruction_exhaustion_recovers_without_replaying_notifications(
+    ) -> Result<()> {
+        let env = Env::new()?;
+        env.poll()?;
+        env.admit(7, None, 10 * ICP_E8S)?;
+        let first = env.append(
+            account_id(Principal::from_slice(&[91, 1]), [0; 32]),
+            account_id(env.subscriber, numbered(7)),
+            20,
+            None,
+        )?;
+        env.poll()?;
+        env.wait_for_subscriber("first completed poll", |value| value.pokes == 1)?;
+        assert_eq!(env.state()?.observed_next_block, first + 1);
+        update::<_, ()>(
+            &env.pic,
+            env.event_horizon,
+            "debug_exhaust_cleanup_once",
+            (),
+        )?;
+        env.set_scheduler_liquid_cycles_override(Some(2_000_000_000_000))?;
+        update::<_, ()>(&env.pic, env.event_horizon, "debug_start_schedulers", ())?;
+        for _ in 0..30 {
+            env.pic.tick();
+            if env.public_logs()?.contains("IC0522") {
+                break;
+            }
+        }
+        let logs = env.public_logs()?;
+        assert!(logs.contains("IC0522"), "{logs}");
+        assert_eq!(env.state()?.observed_next_block, first + 1);
+        assert_eq!(env.subscriber_observation()?.pokes, 1);
+        let next = env.append(
+            account_id(Principal::from_slice(&[91, 1]), [0; 32]),
+            account_id(env.subscriber, numbered(7)),
+            30,
+            None,
+        )?;
+        env.pic.advance_time(std::time::Duration::from_secs(3_601));
+        for _ in 0..60 {
+            env.pic.tick();
+            if env.state()?.observed_next_block == next + 1 {
+                break;
+            }
+        }
+        assert_eq!(
+            env.state()?.observed_next_block,
+            next + 1,
+            "lane={:?} counts={:?} logs={}",
+            env.scheduler_lane_state("poll")?,
+            env.scheduler_lane_counts("poll")?,
+            env.public_logs()?
+        );
+        env.wait_for_subscriber("next completed poll", |value| value.pokes == 2)?;
+        Ok(())
+    }
+
+    #[test]
     #[ignore = "builds wasm and runs PocketIC"]
     fn capacity_global_fanout_256_and_1024_records() -> Result<()> {
         for subscribers in [256u64, 1_024] {
