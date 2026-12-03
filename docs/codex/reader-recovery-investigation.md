@@ -85,6 +85,52 @@ poll, no dependency, and one hidden self-only runtime export. The production
 export audit intentionally still rejects it. No canonical release candidate
 has been built or approved.
 
+### Exact fault and recovery trace
+
+The ignored, explicitly selected PocketIC regression uses a debug Wasm. It
+first commits 512 irrelevant blocks. The next 512-block page contains a Faucet
+admission, 510 irrelevant blocks, and an ordinary incoming demonstration
+transfer. `debug_exhaust_legacy_at(first + 512, 512)` makes the second page's
+Ledger reply callback spin **after** tentative `PendingAdmissions::publish`,
+latency publication, and cursor advancement, but before the attempt marker is
+cleared. The simulator rejected that message with `IC0522` for exceeding the
+actual 40,000,000,000-instruction single-message limit. This is a deliberate
+debug-only fault at a real execution limit, not a simulated Rust error or a
+measured natural-workload threshold.
+
+`read_legacy_page` wrote the heap marker before dispatching the suspending
+Ledger call. That suspension committed the marker in an earlier message. The
+first page had already committed its cursor at `first + 512`. The failed
+callback's writes, including the second page's cursor, admission and demo
+result, rolled back. Its scan-owned notification matches were abandoned. The
+parent timer's different call context received the child rejection, read the
+retained marker `shared / first + 512 / 512`, chose `max(1, 512 / 2) = 256`,
+scheduled the existing 3,600-second delayed recovery, and released its lane.
+After advancing PocketIC time 3,601 seconds, the reader resumed from the
+first uncommitted block, reached the final block in smaller pages, published
+the subscription exactly once, and recorded the demo result. The poll started
+twice, with no overlapping attempts and no external wake. A direct external
+call to the hidden self-only method was rejected.
+
+Earlier pages' notification hints, if any, would be lost when this poll's
+scan-owned accumulator is discarded. That is an **existing** best-effort
+limitation when a later page fails, and the fixture's first page had no
+relevant matches. The test therefore proves cursor/admission/measurement
+recovery and scheduler resumption, not delivery of earlier hints.
+
+The parent sees an interrupted child and a retained marker; only the explicit
+`IC0522` receipt proves resource exhaustion in this run. A normal returned
+Ledger/archive error clears the marker and does not reduce size. An arbitrary
+child rejection or incomplete attempt must not be labelled instruction
+exhaustion without the rejection evidence. Reserve checks and invalid replies
+retain their existing handling. The prototype cannot recover if its parent
+callback/cleanup fails, if its child never resolves, or if an upgrade clears
+its heap marker and reduced limit. A production design needs a small durable
+attempt phase/stream/cursor/size record, committed before risky callbacks, a
+generation check against stale continuations, and upgrade restoration that
+retries from the durable cursor under the existing scheduler. It must keep
+resource-related reduction separate from ordinary transport errors.
+
 ## Single-block review gate
 
 The present algorithm has no demonstrated per-execution bound for a single
@@ -127,6 +173,116 @@ the requested architecture and is not part of this prototype.
 The next review must settle the notification boundary and storage strategy
 before an implementation can claim autonomous single-block progress. Merely
 halving to one or adding an instruction check after enumeration is insufficient.
+
+## Proposed bounded-processing design for review
+
+This is a design, **not implemented or validated**. Retrieval size and safe
+processing work may need separate bounds. A fetched page can be validated for
+coverage and then processed in contiguous portions; the response must either
+remain in a protected continuation until consumed or be fetched again from the
+durable cursor after interruption/upgrade. A synchronous loop over portions
+does not reset the per-message budget. Genuine continuation messages are
+required. Avoid a persistent copy of Ledger blocks unless replay cost proves
+unacceptable. The generic ICRC-3 request/response ceiling stays at 256, but
+its watcher and dispatch work needs the same execution bounds.
+
+| Current operation | Work independent of page size | Proposed bound and continuation |
+| --- | --- | --- |
+| ICP account watchers | `interested_icp` decodes every relation at one destination; matching can fan out to every subscriber | Iterate the existing account-prefixed stable map in fixed-size key ranges, remembering the last key and block. Merge each qualifying result into per-poll match state in bounded message work. Keep the self relation and page-local admission overlay in the same ledger order. |
+| Generic ICRC-3 watchers | `interested_icrc` has the same fanout, with arbitrary-precision amount comparisons | Use the same bounded relation-key cursor and bounded merge, retaining the existing 256-block wire limit and Nat semantics. |
+| Global subscribers | `global_subscribers` materializes all principals before the first shared block and again at final dispatch | Enumerate the existing global stable map in bounded key ranges. Record the poll's first processed block and a membership boundary, so subscribers admitted during the poll become eligible only for later activity. Paginate final global-first dispatch. Do not enumerate globals for every block. |
+| Faucet range and publication | One declaration can expand to 256 relations; a dense page stages many declarations and stable writes | Bound admission preparation and publication by a small block/entry continuation. Record an exact validated declaration and its block position. Publishing a block's admission effects and its cursor requires one atomic visibility decision, even if preparation or writing spans messages. No partial declaration may become visible early. |
+| Scan-wide matches | A single transfer can match unbounded recipients; current `BTreeMap` grows through the whole poll | Maintain a temporary, keyed, per-poll accumulator with at most 256 specific targets **per recipient**, not 256 recipients total. Update first index by minimum and maximum amount independently. Merge each bounded watcher slice and resume from its last key. Its total stable size can still grow with actual recipients. |
+| Notification encoding and dispatch | `partition` copies all recipients; each one-way send encodes, checks reserve and attempts a call | Walk the accumulator in bounded global-first and specific-only principal pages. Encode/check/send one recipient at a time, with a genuine continuation before the per-message queue or instruction budget is approached. Track each attempted recipient and phase, and never attempt a second poke for that recipient in the same completed poll. |
+| Cleanup after failure | Dropping large heap caches or maps can itself exhaust cleanup | Keep continuation-owned heap batches small. Store only bounded cursor/phase evidence across messages; a failed bounded batch is cheap to abandon and is replayed from its last durable commit. |
+
+The stable `ExternalKey` prefix gives an exclusive continuation key without
+walking unrelated accounts. Every batch must revalidate its saved key against
+the stream, block, account and poll generation. A transaction may be processed
+across many messages, but the durable Ledger cursor cannot pass it until all
+its required matching/admission work has a consistent commit decision.
+Previously committed prefixes remain authoritative. Archive coverage and the
+pinned exclusive scan boundary remain unchanged. The reader must never use a
+mere successful response as proof of processing.
+
+### Registry changes during a multi-message scan
+
+During an ordinary scan, Ledger-driven admissions are the only source of new
+watchers/global members; the canister has no public subscription insertion
+method. The design must still defend against upgrade interleaving and stale
+continuations. Freeze the poll generation and the relevant membership/activation
+boundary. Process a newly admitted relation only for blocks strictly after its
+admission block. An in-progress block's watcher slice must not pick up a
+relation published by a later block. Threshold lowering similarly takes effect
+only at its admission position. If relation values are mutable in place while
+iterating, a saved key alone is insufficient: use a versioned visibility rule
+or a bounded immutable snapshot for that block. On upgrade, invalidate the
+in-memory continuation, compare generation/cursor against durable evidence,
+and restart at the first uncommitted block. An upgrade must preserve the
+accepted registry, cursor and completed measurements.
+
+For a validated Faucet declaration, preparation can be staged in bounded
+scratch storage, but the declaration and cursor must become visible together.
+A small commit marker or generation-tagged visibility gate may be necessary if
+the physical writes cannot fit in one message. That gate must also prevent a
+retry from admitting only a prefix of a 256-target range. A complete atomic
+visibility scheme needs concrete stable-map tests before implementation; it
+cannot be assumed from a synchronous loop. Scheduled-test and public-demo
+records likewise publish at the same successful block/page cursor commit, once
+only. A failed execution must leave neither a sample nor cursor progress.
+
+### Notification contract and review decision
+
+The exact contract in `SPEC.md` is one attempted poke per subscriber per
+**completed poll**, global-first in deterministic principal order. The first
+256 retained subject-qualified targets use the current deterministic retention
+rule; for retained targets the earliest qualifying block and independent
+largest qualifying amount must include the whole poll. A recipient's hint
+therefore cannot be sent before the pinned poll boundary is processed. Bounded
+dispatch requires an accumulator that can represent all relevant recipients,
+even though each individual entry is capped at 256 targets. It may need
+temporary stable storage proportional to the number of matching recipients.
+That is bounded **per execution**, not a constant total storage bound.
+
+The smallest contract-preserving option is a temporary stable accumulator plus
+a tiny poll/phase/key continuation. Finish scanning, then paginate global
+recipients and specific-only recipients. Never issue more than one call per
+recipient in that poll. One-way sends remain best effort. To avoid introducing
+a durable delivery queue, the accumulator is scratch state for the active
+poll, not a promise to retry failed sends. An upgrade or trap during dispatch
+requires an explicit policy for whether to abandon the remaining hints (as
+current best effort does) or resume them. Resumption needs an attempted-call
+marker committed before each send and can still produce ambiguous outcomes;
+exactly-once *delivery* cannot be promised. Abandoning the remaining hints
+preserves no-retry semantics and should be reviewed against the current
+completed-poll contract. Cursors and admissions remain authoritative either
+way, so subscribers reconcile from Ledger data.
+
+An on-demand per-recipient rescan could avoid the temporary accumulator, but
+it would repeatedly read or re-evaluate the poll interval, require careful
+admission-time reconstruction, and add Ledger calls or stored block evidence.
+It is much more complex and expensive. A page-at-a-time notification scheme
+would use less scratch state but change the one-poke-per-completed-poll and
+first/max semantics; it needs an explicit specification change and is **not**
+recommended. A durable outbox with acknowledgement/retry would change the
+one-way best-effort protocol and is outside this task.
+
+| Option | Persistent state and message boundaries | Extra calls and overhead | Upgrade/recovery and semantics | Assessment |
+| --- | --- | --- | --- | --- |
+| Temporary stable accumulator, bounded registry traversal | Small attempt/poll/phase/key record plus recipient entries; one continuation per bounded watcher/admission/dispatch slice | No extra Ledger query in healthy scanning; extra self-continuations, stable reads/writes proportional to actual matches | Preserve poll aggregation and global-first order; restart uncommitted slices. Dispatch interruption policy requires review; physical storage exhaustion remains possible | Smallest plausible contract-preserving route |
+| On-demand per-recipient reconstruction | Small cursor but retained poll interval/admission snapshot or replay metadata | Repeated Ledger/archive calls or expensive replay; many continuations | Hard to preserve historical admission thresholds across upgrade; greater external-failure exposure | Defer |
+| Page-local notifications | Small page-local map and cursors | Fewer stable writes, potentially many more pokes | Changes one-per-poll and aggregation semantics | Reject absent explicit SPEC amendment |
+| Durable delivery queue | Recipient payloads and delivery journal | Extra stable writes, retry calls and reconciliation | Changes best-effort/no-retry contract | Out of scope |
+
+This route bounds *individual* executions, not aggregate work or total storage.
+An extremely large real subscriber population can exhaust stable storage or
+make catch-up slow even with small slices. A permanently unavailable or
+inconsistent Ledger/archive, insufficient liquid cycles, exhausted subnet
+capacity, or a call that never resolves also prevents guaranteed progress.
+Those are distinct from recoverable resource failures. Instrumenting a full
+registry stress fixture, upgrade/fault matrix and queue-pressure scenario is
+required before a production claim. Only after this design and dispatch
+policy are reviewed should larger-page trials or adaptive policy work resume.
 
 ## Platform sources
 
@@ -174,9 +330,11 @@ canonical export contract. The full production gate is deferred at this review
 boundary. No canonical artifact or deployment is proposed.
 
 The test fault injection and detailed experiment receipt stay separate from
-the production baseline. Logs are retained in
-/home/codexdev/legacy-icp-recovery-evidence. The source and test changes are on
-the local codex/legacy-icp-recovery branch. Additional work is required for
+the production baseline. The passing PocketIC console receipt is preserved at
+`docs/codex/evidence/reader-recovery-instruction-exhaustion.txt`; additional
+local build and focused-rerun logs remain under
+`/home/codexdev/legacy-icp-recovery-evidence`. This branch is published only
+as an incomplete prototype and design-review candidate. Additional work is required for
 stable recovery across upgrades, independent recovery from child cleanup
 failure, watchdog supervision of a failed parent callback, reserve behavior,
 generic-reader stress, and bounded minimum-size processing. The supervisor's
@@ -184,8 +342,8 @@ unbounded self-call avoids overlap with a live child but cannot guarantee
 recovery when the platform cannot execute or answer that child.
 
 Larger-page experiments and adaptation were not started because the
-single-block review found unbounded per-recipient processing. A production
-draft PR would misrepresent this prototype's readiness.
+single-block review found unbounded per-recipient processing. The draft PR is
+for design review, not a production release.
 
 The locked backend unit suite also passed all 107 tests, including the
 independent randomized matching oracle. The instruction-exhaustion PocketIC

@@ -1,0 +1,15 @@
+   Compiling event-horizon-pocketic v0.1.0 (/home/codexdev/legacy-icp-recovery/tests/pocketic)
+    Finished `test` profile [unoptimized] target(s) in 13.52s
+     Running unittests src/lib.rs (/home/codexdev/src/Event_Horizon/target/debug/deps/event_horizon_pocketic-7ea1bfdd67f8f41b)
+
+running 1 test
+test tests::legacy_page_instruction_exhaustion_resumes_from_committed_prefix ... HEALTH day=18753 observed_ledger=xp3jw-ot777-77777-aaaaa-cai reader=icp_legacy symbol=pending neuron_support=none mode=ReserveProtection liquid_cycles=199831818846676 observed_cursor=0 admission_cursor=0 watched_accounts=0 global_subscribers=0 pricing_initialized=false
+CONFIG observed_ledger=xp3jw-ot777-77777-aaaaa-cai symbol=ICP decimals=8 icrc2_transfer_from=true neuron_governance=rrkah-fqaaa-aaaaa-aaaaq-cai
+[TRAP]: internal poll requires the canister caller
+POLL_MODE_CHANGE from=ReserveProtection to=Economy liquid_cycles=2000000000000
+POLL_EXECUTION_INTERRUPTED call rejected: 5 - IC0522: Error from Canister xu6vt-ul777-77777-aaacq-cai: Canister exceeded the limit of 40000000000 instructions for single message execution..
+Try optimizing this method to consume fewer instructions or split the work across multiple messages. See documentation: https://docs.internetcomputer.org/references/execution-errors#instruction-limit-exceeded
+LEGACY_ATTEMPT_INTERRUPTED stream=shared cursor=512 attempted=512 retry_limit=256
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 153 filtered out; finished in 49.68s
