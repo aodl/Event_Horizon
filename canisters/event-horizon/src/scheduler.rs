@@ -23,7 +23,7 @@ pub(crate) async fn yield_reader(generation: u64) -> Result<(), String> {
         return Err("stale reader generation".into());
     }
     let call =
-        ic_cdk::call::Call::unbounded_wait(ic_cdk::api::canister_self(), INTERNAL_YIELD_METHOD)
+        ic_cdk::call::Call::bounded_wait(ic_cdk::api::canister_self(), INTERNAL_YIELD_METHOD)
             .with_arg(generation);
     if ic_cdk::api::canister_liquid_cycle_balance()
         < config::RESERVE_PROTECTION_CYCLES.saturating_add(call.get_cost())
@@ -46,13 +46,14 @@ thread_local! {
     static ADMISSION_PENDING: Cell<bool> = const { Cell::new(false) };
     static POLL_WAKE_PENDING: Cell<bool> = const { Cell::new(false) };
     static LAST_ADMISSION_START: Cell<Option<u64>> = const { Cell::new(None) };
-    static POLL_RETRY_AT: Cell<u64> = const { Cell::new(0) };
     static POLL_RUNNING: Cell<bool> = const { Cell::new(false) };
     static POLL_TOKEN: Cell<u64> = const { Cell::new(0) };
     static FUNDING_RUNNING: Cell<bool> = const { Cell::new(false) };
     static PRICING_RUNNING: Cell<bool> = const { Cell::new(false) };
     #[cfg(feature = "debug_api")]
     static DEBUG_POST_AWAIT_TRAPS: Cell<u8> = const { Cell::new(0) };
+    #[cfg(feature = "debug_api")]
+    static DEBUG_TRAP_POLL_REJECTION: Cell<bool> = const { Cell::new(false) };
     #[cfg(feature = "debug_api")]
     static DEBUG_LIQUID_CYCLES_OVERRIDE: Cell<Option<u128>> = const { Cell::new(None) };
     #[cfg(feature = "debug_api")]
@@ -362,10 +363,16 @@ pub fn request_external_poll() {
 
 /// Consume only the work known before the reader's first await. Pokes during a
 /// scan set a fresh pending bit. Failure or cancellation restores the old work.
-pub struct AdmissionAttempt(bool);
+pub struct AdmissionAttempt {
+    unfinished: bool,
+    generation: u64,
+}
 
 impl AdmissionAttempt {
-    pub fn begin() -> Option<Self> {
+    pub fn begin(generation: u64) -> Option<Self> {
+        if !recovery::active(generation) {
+            return None;
+        }
         let now = ic_cdk::api::time();
         let pending = ADMISSION_PENDING.with(Cell::get);
         if LAST_ADMISSION_START.with(Cell::get).is_some_and(|last| {
@@ -380,17 +387,20 @@ impl AdmissionAttempt {
         }
         ADMISSION_PENDING.with(|flag| flag.set(false));
         LAST_ADMISSION_START.with(|start| start.set(Some(now)));
-        Some(Self(true))
+        Some(Self {
+            unfinished: true,
+            generation,
+        })
     }
 
     pub fn finish(mut self) {
-        self.0 = false;
+        self.unfinished = false;
     }
 }
 
 impl Drop for AdmissionAttempt {
     fn drop(&mut self) {
-        if self.0 {
+        if self.unfinished && recovery::active(self.generation) {
             ADMISSION_PENDING.with(|flag| flag.set(true));
         }
     }
@@ -407,13 +417,22 @@ async fn supervised_poll(generation: u64) {
         ic_cdk::trap("stale internal poll generation");
     }
     polling::run_poll(generation).await;
-    recovery::complete(generation);
+    if recovery::active(generation) {
+        recovery::complete(generation, !scratch::is_empty());
+    }
 }
 
 async fn run_poll_timer() {
     POLL_TIMER.with_borrow_mut(|slot| {
         slot.take();
     });
+    // An earlier parent callback may have trapped after its child failed.
+    // Its guard can release the heap lane while the durable generation remains
+    // active. This timer must audit that generation, not start a contender.
+    if recovery::read().active && !POLL_RUNNING.get() {
+        audit_poll_supervisor();
+        return;
+    }
     let Some(guard) = Lane::Poll.try_acquire() else {
         debug_note_busy(Lane::Poll);
         audit_poll_supervisor();
@@ -429,7 +448,16 @@ async fn run_poll_timer() {
         return;
     }
     if recovery::read().cleaning {
-        let done = scratch::clear_batch(8);
+        // Deleting one value is the minimum durable cleanup unit. A large Nat
+        // must never be combined with seven peers solely because an item-count
+        // batch was full. Finish small scratch sets in this timer execution.
+        let mut done = false;
+        while ic_cdk::api::performance_counter(0) < 2_000_000_000 {
+            done = scratch::clear_batch(1);
+            if done {
+                break;
+            }
+        }
         #[cfg(feature = "debug_api")]
         if DEBUG_EXHAUST_CLEANUP_UNTIL.get() > ic_cdk::api::time() {
             loop {
@@ -438,12 +466,11 @@ async fn run_poll_timer() {
         }
         if done {
             recovery::finish_cleaning();
+        } else {
+            schedule_poll(Duration::ZERO);
+            guard.finish();
+            return;
         }
-        // Each bounded cleanup batch makes durable progress, so the next may
-        // use the same existing timer without an artificial one-second stall.
-        schedule_poll(Duration::ZERO);
-        guard.finish();
-        return;
     }
     let now = ic_cdk::api::time();
     if recovery::read().retry_at > now {
@@ -464,14 +491,24 @@ async fn run_poll_timer() {
     let trap_after_await = take_debug_post_await_trap(Lane::Poll);
     // Guaranteed reply to a self-call: the owner never starts another scan
     // while a delayed child can still publish an older continuation.
-    let result =
+    let call =
         ic_cdk::call::Call::unbounded_wait(ic_cdk::api::canister_self(), INTERNAL_POLL_METHOD)
-            .with_arg(generation)
-            .await;
+            .with_arg(generation);
+    if liquid_cycles() < config::RESERVE_PROTECTION_CYCLES.saturating_add(call.get_cost()) {
+        recovery::complete(generation, false);
+        schedule_poll(Duration::from_secs(config::RESERVE_RECHECK_SECONDS));
+        guard.finish();
+        return;
+    }
+    let result = call.await;
     if !guard.owns() {
         return;
     }
     if let Err(error) = result {
+        #[cfg(feature = "debug_api")]
+        if DEBUG_TRAP_POLL_REJECTION.get() {
+            ic_cdk::trap("debug trap in supervising poll rejection callback");
+        }
         ic_cdk::println!("POLL_EXECUTION_INTERRUPTED {error}");
         if let Some((attempt, limit)) = recovery::interrupt(generation, ic_cdk::api::time()) {
             ic_cdk::println!(
@@ -483,7 +520,6 @@ async fn run_poll_timer() {
         }
         POLL_WAKE_PENDING.set(false);
         let delay = Duration::from_secs(config::RESERVE_RECHECK_SECONDS);
-        POLL_RETRY_AT.set(ic_cdk::api::time().saturating_add(delay.as_nanos() as u64));
         schedule_poll(delay);
         guard.finish();
         return;
@@ -494,8 +530,23 @@ async fn run_poll_timer() {
 }
 
 fn audit_poll_supervisor() {
-    if !POLL_RUNNING.get() {
-        let now = ic_cdk::api::time();
+    let now = ic_cdk::api::time();
+    let state = recovery::read();
+    let deadline = state
+        .last_progress_ns
+        .saturating_add(config::RESERVE_RECHECK_SECONDS * 1_000_000_000);
+    // Durable ownership survives a trapping parent callback even if its
+    // LaneGuard releases the heap flag. Never infer an idle reader from the
+    // transient flag alone.
+    if state.active {
+        if now < deadline {
+            schedule_poll(Duration::from_nanos(deadline - now));
+            return;
+        }
+        ic_cdk::println!("POLL_SUPERVISOR_STALLED generation={}", state.generation);
+        let _ = recovery::interrupt(state.generation, now);
+    }
+    if !POLL_RUNNING.get() && !state.active {
         // A timer callback can trap before replacing its own slot. Its heap
         // write rolls back, while the platform has already consumed the timer.
         // Independent funding/pricing activity must replace that stale slot.
@@ -510,19 +561,6 @@ fn audit_poll_supervisor() {
         }
         return;
     }
-    let now = ic_cdk::api::time();
-    let state = recovery::read();
-    let deadline = state
-        .last_progress_ns
-        .saturating_add(config::RESERVE_RECHECK_SECONDS * 1_000_000_000);
-    if state.active && now < deadline {
-        schedule_poll(Duration::from_nanos(deadline - now));
-        return;
-    }
-    if state.active {
-        ic_cdk::println!("POLL_SUPERVISOR_STALLED generation={}", state.generation);
-        let _ = recovery::interrupt(state.generation, now);
-    }
     // A late old callback can still arrive. It checks the stable generation,
     // while its old LaneGuard cannot release a newer owner after this token bump.
     POLL_TOKEN.set(POLL_TOKEN.get().wrapping_add(1).max(1));
@@ -536,7 +574,7 @@ fn schedule_poll(delay: Duration) {
     let now = ic_cdk::api::time();
     let due = now
         .saturating_add(delay.as_nanos() as u64)
-        .max(POLL_RETRY_AT.get());
+        .max(recovery::read().retry_at);
     let delay = Duration::from_nanos(due - now);
     if POLL_WAKE_PENDING.with(Cell::get)
         && POLL_TIMER.with_borrow(|slot| slot.is_some_and(|(_, previous)| previous <= due))
@@ -606,7 +644,9 @@ pub fn schedule_from_balance() {
     let mode = refresh_polling_mode();
     // An active poll owns rescheduling, including any wake it received while
     // awaiting. Funding can still publish the newly computed mode.
-    if !POLL_RUNNING.with(Cell::get) {
+    if recovery::read().active {
+        audit_poll_supervisor();
+    } else if !POLL_RUNNING.with(Cell::get) {
         schedule_next_poll(mode);
     }
 }
@@ -654,7 +694,9 @@ pub async fn debug_poll_once() {
     recovery::finish_cleaning();
     if let Some(generation) = recovery::begin(ic_cdk::api::time()) {
         polling::run_poll(generation).await;
-        recovery::complete(generation);
+        if recovery::active(generation) {
+            recovery::complete(generation, !scratch::is_empty());
+        }
     }
 }
 
@@ -682,6 +724,13 @@ fn debug_exhaust_cleanup_once() {
 }
 
 #[cfg(feature = "debug_api")]
+#[ic_cdk::update]
+fn debug_exhaust_cleanup_for(seconds: u64) {
+    DEBUG_EXHAUST_CLEANUP_UNTIL
+        .set(ic_cdk::api::time().saturating_add(seconds.saturating_mul(1_000_000_000)));
+}
+
+#[cfg(feature = "debug_api")]
 pub fn debug_timer_count() -> u8 {
     u8::from(POLL_TIMER.with_borrow(|slot| slot.is_some()))
         + u8::from(FUNDING_TIMER.with_borrow(|slot| slot.is_some()))
@@ -697,6 +746,11 @@ pub fn debug_arm_post_await_trap(lane: &str) {
         _ => ic_cdk::trap("unknown scheduler lane"),
     };
     DEBUG_POST_AWAIT_TRAPS.with(|faults| faults.set(faults.get() | lane.debug_bit()));
+}
+
+#[cfg(feature = "debug_api")]
+pub fn debug_trap_poll_rejection() {
+    DEBUG_TRAP_POLL_REJECTION.set(true);
 }
 
 #[cfg(feature = "debug_api")]

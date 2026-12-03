@@ -533,3 +533,161 @@ No claim of guaranteed progress is made at physical storage exhaustion,
 unavailable cycles, permanently bad Ledger/archive responses, or when the
 platform cannot execute recovery messages. Further 1,024/2,000-block trials
 and adaptive sizing remain deferred.
+
+## Hardening review after b47cbdff
+
+The preceding scope section records the state at the reviewed commit. This
+section records the subsequent hardening work on the same draft branch. It is
+still a safety candidate, not an approved production release.
+
+The durable `Recovery.active` generation is now authoritative. Every poll
+timer audits an active generation even if its transient `POLL_RUNNING` owner
+was released by a trapping parent callback. A valid generation is rechecked
+at its durable progress deadline; an expired one is retired, its heap owner
+token is invalidated, and the stable retry deadline schedules cleanup and the
+next attempt. An inactive generation with a stale heap owner is retired in
+the same audit. Missing or consumed timer slots are replaced through the
+existing funding/pricing timer audits. `POLL_RETRY_AT` was removed; the stable
+`retry_at` is the only retry deadline. Scratch is cleared before the next
+generation starts. A retired child is fenced at profile, root Ledger, archive,
+Historian, watcher, global, publication and dispatch boundaries. A stale
+`AdmissionAttempt` cannot restore a newer generation's wake. A valid stored
+observed profile takes precedence over a locally discovered one.
+
+The focused PocketIC regression reproduced the reported orphan state: an
+actual `IC0522` child callback exhaustion was followed by an injected trap in
+the parent's rejection callback. It observed durable active ownership with
+`POLL_RUNNING=false`, then watched the hourly watchdog retire the generation.
+The delayed 256-block retry finished from the committed cursor without a
+worker poke. The injected parent trap is a test-only fault; the child resource
+exhaustion was the platform's actual 40-billion-instruction limit.
+
+The minimum legacy request size is one. Two consecutive genuine `IC0522`
+failures at that size left the cursor unchanged, with a one-hour delay between
+attempts. Removing the debug fault let the next scheduled attempt complete.
+This prevents immediate spin; it cannot make a permanently unprocessable
+single block progress. An upgrade abandons its active generation without
+reducing the request limit, because an upgrade is not evidence of an unsafe
+page size. Ordinary returned transport failures likewise do not reduce it.
+
+Watcher and global scans still materialise at most eight and sixteen entries
+at once. They may process further bounded batches in the same message until
+the per-message instruction counter reaches 2 billion. A generic Nat larger
+than 4,096 bits uses one watcher per batch to bound each clone, comparison and
+stable-value write. Notification dispatch retains eight-recipient pages and
+the same cumulative budget. A planned continuation uses a real self-call;
+large scans therefore still receive new execution budgets. The existing
+10-billion-instruction page-commit continuation check remains. The self-yield
+call now has a bounded wait and a reserve-cost check. The initial supervised
+poll call also checks its actual call cost against the protected cycles reserve.
+The parent continues to wait for the whole child poll, while a retired child's
+bounded external and self-yield calls must return before it can release its
+heap state. The platform does not cancel a retired child merely because the
+generation was fenced.
+
+Cleanup deletes one scratch entry at a time and may delete further entries in
+the same timer message until its 2-billion-instruction budget is reached.
+Stable-map key traversal avoids decoding a large Nat just to select a deletion.
+An empty completed poll does not schedule a separate cleanup execution. A
+small completed cleanup proceeds into the ordinary poll setup in the same
+timer message. Two repeated genuine cleanup exhaustion faults left the live
+scratch count at one target and one recipient and did not advance the cursor;
+when the persistent test fault was cleared, the next hourly opportunity
+completed without a poke. A single 40,000-byte Nat scratch deletion used 7,289,640
+instructions in a replicated PocketIC message. This does not establish the
+cost of every physically encodable Nat or arbitrary stable-map occupancy.
+
+The replicated generic ICRC-3 fixture successfully matched and replaced
+16,000-byte and 32,000-byte Nat maxima, then delivered a 40,000-byte amount and
+cleaned its scratch value. At 48,000 and 64,000 bytes the *mock Ledger's*
+`icrc3_get_blocks` query exhausted its actual 5-billion-instruction query
+limit before the backend received a block; the backend did not advance the
+cursor. A 256,000-byte ingress submission was too slow for a useful bounded
+fixture, and a 1,600,000-byte submission ended in a PocketIC host transport
+failure. Those failures do not establish a
+backend matching limit, but they prevent this fixture from validating a Nat
+near the 2-MiB replicated response bound. The outbound preflight estimate now
+uses the platform's 2-MiB cross-subnet request limit instead of 1.5 MiB; an
+oversized or unaffordable one-way hint remains best-effort and must never
+block the authoritative cursor. A successful 40,000-byte payload does not prove
+all larger mixed global/specific payloads safe.
+
+The existing genuine watcher-continuation and cleanup-exhaustion regressions
+passed again after these changes. The backend unit suite passed 111/111 before
+the final debug-only fault helpers were added. No public Candid method, stable
+memory ID, Ledger request ceiling, worker executable or financial policy has
+changed. The legacy ceiling remains 512 and generic ICRC-3 remains 256.
+
+### Exact-predecessor replay and remaining release gates
+
+The controlled PocketIC replay installed the retained deployed predecessor
+(`8514fd7d1612c367f77398fbab167e40e043e2cc02b01ce4d91af932171485d0`)
+beside a local candidate compiled with the predecessor's Rust release
+`opt-level=2`. Both used the same mock Ledger blocks, Economy mode, liquid
+cycles, controller-free test settings, and a signed poke. The candidate was
+locally shrunk with `ic-wasm` and has SHA-256
+`4894e00c0b8825cd96f3d3dd1855d4450cd938679f37df1d6e8a44df05af752d`.
+It is a performance test artifact, not a canonical release artifact. The
+first replay used a candidate with mismatched `opt-level=3` and is retained
+only as diagnostic raw evidence. The matched replay is in
+`evidence/reader-recovery-predecessor-replay.txt`.
+
+| Appended irrelevant blocks | Blocks committed including two contributions | Predecessor net cycles | Candidate net cycles | Candidate overhead | Extra subnet updates |
+|---:|---:|---:|---:|---:|---:|
+| 0 | 0 | 31,849,907 | 42,666,147 | 34.0% | 2 |
+| 1 | 3 | 32,638,869 | 43,710,848 | 33.9% | 2 |
+| 234 | 236 | 72,990,938 | 105,651,560 | 44.7% | 2 |
+| 500 | 502 | 119,135,000 | 176,578,119 | 48.2% | 2 |
+| 1,100 | 1,102 | 237,018,595 | 350,616,010 | 47.9% | 2 |
+
+Net balance movement includes execution, messaging and stable-storage costs;
+it is not an isolated instruction counter. The subnet update count includes
+other fixture canisters and is not an exact count of backend self-calls. The
+candidate's durable recovery cell consumed one additional 8-MiB stable-memory
+manager region at installation. Empty polls allocated no scratch region after
+the no-match optimisation. Polls with a contribution allocated another 8-MiB
+region for measurement or other state touched by that transfer; this replay
+does not isolate the region's owner. These are allocated capacity, not live
+scratch values.
+The predecessor commits a whole fetched page; the candidate commits individual
+blocks. Earlier candidate measurement publication therefore does not imply a
+faster completed scan. The substantial ordinary-workload cost remains a review
+qualification, especially for Continuous mode; the replay does not predict
+mainnet latency or an exact execution-cost share for each operation.
+
+The current hardening has not established an unconditional single-block
+progress guarantee. A permanently expensive largest valid Nat or scratch
+deletion, a maximum-width admission at higher stable-map occupancy, or
+registry work that cannot be completed inside a single bounded operation may
+recur at request size one. The 40,000-byte Nat deletion and actual 40-billion-
+instruction recovery tests prove narrower cases. Large-Nat fixture calls at
+48,000 and 64,000 bytes failed in the mock Ledger's own 5-billion-instruction
+query before reaching the backend; near-2-MiB backend processing remains
+unverified. The parent supervisor still waits for the whole child poll; an
+expired generation is fenced, but an unresolved retired child retains its
+heap until its outstanding calls complete. The current tests do not establish
+a strict bound on accumulated suspended children under a permanently
+unresponsive external canister.
+
+Before this becomes a production release candidate, complete the outstanding
+targeted delayed-response, stale profile/admission, upgrade-with-scratch,
+outgoing-queue and reserve-protection regressions; verify maximum-width
+admissions and large registries; and measure individual message instructions,
+memory access, heap, internal calls and notification completion. The current
+replay covers empty and ordinary catch-up polls but not a fully controlled
+scheduled-poll, dense-admission or global-fanout predecessor comparison.
+Further page-size experiments and adaptation remain deferred.
+
+Final-source validation for this draft: 111 backend unit tests passed,
+including the randomized matching oracle; formatting, warnings-denied backend
+Clippy, repository static checks, the complete dependency-security gate and the
+production backend export audit passed. The source manifest was regenerated
+and verified. Four final-source PocketIC tests passed using debug Wasm SHA-256
+`76c171ee4fd75ce73b1861d4e5a3a8d82e0e8f64be05881068bd557516c81159`:
+orphaned durable ownership after a trapping parent callback, repeated genuine
+cleanup exhaustion, repeated genuine size-one exhaustion and large generic
+Nat replacement/notification. Their raw output is in
+`evidence/reader-recovery-focused-final.txt`. The full PocketIC matrix and
+the other targeted scenarios listed above are outstanding. This draft must
+not be merged or deployed until those gates and the single-operation liveness
+limitations are resolved or explicitly accepted through independent review.

@@ -356,6 +356,45 @@ mod debug {
         scheduler::debug_arm_post_await_trap(&lane)
     }
 
+    #[ic_cdk::update]
+    fn debug_trap_poll_rejection() {
+        scheduler::debug_trap_poll_rejection()
+    }
+
+    #[ic_cdk::query]
+    fn debug_recovery_state() -> (bool, u64, u64, bool) {
+        let state = recovery::read();
+        (
+            state.active,
+            state.generation,
+            state.retry_at,
+            state.cleaning,
+        )
+    }
+
+    #[ic_cdk::update]
+    fn debug_delete_one_scratch_entry() -> bool {
+        let before = ic_cdk::api::performance_counter(0);
+        let done = scratch::clear_batch(1);
+        let after = ic_cdk::api::performance_counter(0);
+        ic_cdk::println!(
+            "SCRATCH_DELETE_INSTRUCTIONS delta={} execution_total={after}",
+            after.saturating_sub(before)
+        );
+        done
+    }
+
+    #[ic_cdk::query]
+    fn debug_scratch_counts() -> Vec<u64> {
+        let (targets, recipients) = scratch::counts();
+        vec![targets, recipients]
+    }
+
+    #[ic_cdk::update]
+    fn debug_set_legacy_recovery_limit(limit: u64) {
+        recovery::debug_set_legacy_limit(limit);
+    }
+
     #[ic_cdk::query]
     fn debug_scheduler_lane_state(lane: String) -> Vec<bool> {
         let (running, scheduled) = scheduler::debug_lane_state(&lane);

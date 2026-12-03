@@ -24,6 +24,9 @@ use std::{
 #[cfg(test)]
 const MAX_SPECIFIC_TARGETS_PER_POKE: usize = 256;
 const MAX_ICRC_ARCHIVE_CALLS: usize = 16;
+// Leave headroom for the next bounded stable-map operation, publication and
+// a self-call. This is a per-message counter, not an asynchronous call total.
+const CONTINUATION_INSTRUCTIONS: u64 = 2_000_000_000;
 
 #[cfg(test)]
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -251,6 +254,12 @@ fn debug_exhaust_legacy_at(cursor: u64, minimum_length: u64) {
 
 #[cfg(feature = "debug_api")]
 #[ic_cdk::update]
+fn debug_clear_legacy_exhaustion() {
+    DEBUG_EXHAUST_PAGE.set(None);
+}
+
+#[cfg(feature = "debug_api")]
+#[ic_cdk::update]
 fn debug_exhaust_icrc_at(cursor: u64, minimum_length: u64) {
     DEBUG_EXHAUST_ICRC.with(|fault| fault.set(Some((cursor, minimum_length))));
 }
@@ -398,6 +407,7 @@ impl AdmissionContext {
 }
 
 async fn prepare_admission(
+    generation: u64,
     context: &mut AdmissionContext,
     from: &[u8],
     to: &[u8],
@@ -444,6 +454,9 @@ async fn prepare_admission(
     .await
     {
         Ok(true) => {
+            if !recovery::active(generation) {
+                return None;
+            }
             let admission = match d {
                 SubscriptionDeclaration::Global { subscriber } => {
                     Some(PreparedAdmission::Global(subscriber))
@@ -491,9 +504,10 @@ async fn prepare_admission(
             logging::historian_recovered();
             return admission;
         }
-        Ok(false) => logging::historian_recovered(),
+        Ok(false) if recovery::active(generation) => logging::historian_recovered(),
         Err(e) if config::is_reserve_protection(&e) => {}
-        Err(e) => logging::historian_failure(&e),
+        Err(e) if recovery::active(generation) => logging::historian_failure(&e),
+        _ => {}
     }
     None
 }
@@ -575,7 +589,13 @@ async fn observe_icp_bounded(
             return Ok(());
         }
         cursor = next;
-        crate::scheduler::yield_reader(generation).await?;
+        #[cfg(feature = "debug_api")]
+        let force_boundary = batches == 1 && DEBUG_EXHAUST_WATCHER.get();
+        #[cfg(not(feature = "debug_api"))]
+        let force_boundary = false;
+        if force_boundary || ic_cdk::api::performance_counter(0) >= CONTINUATION_INSTRUCTIONS {
+            crate::scheduler::yield_reader(generation).await?;
+        }
     }
 }
 
@@ -594,7 +614,11 @@ async fn observe_icrc_bounded(
     }
     let mut cursor = state::WatchCursor::default();
     loop {
-        let (relations, next, done) = state::interested_icrc_batch(*to, cursor, 8);
+        // Large Nat cloning and stable-value encoding cost more than a u64
+        // watcher. Keep the individual operation small while using the same
+        // cumulative message budget as the legacy path.
+        let batch = if amount.0.bits() > 4_096 { 1 } else { 8 };
+        let (relations, next, done) = state::interested_icrc_batch(*to, cursor, batch);
         if !recovery::active(generation) {
             return Err("stale reader generation".into());
         }
@@ -617,7 +641,9 @@ async fn observe_icrc_bounded(
             return Ok(());
         }
         cursor = next;
-        crate::scheduler::yield_reader(generation).await?;
+        if ic_cdk::api::performance_counter(0) >= CONTINUATION_INSTRUCTIONS {
+            crate::scheduler::yield_reader(generation).await?;
+        }
     }
 }
 fn covering_archive<'a, T: 'a>(
@@ -712,12 +738,16 @@ fn icrc_blocks(
 }
 
 async fn icrc_prefix(
+    generation: u64,
     mut response: GetBlocksResult,
     mut requested: Range<u64>,
 ) -> Result<Vec<(u64, ICRC3Value)>, String> {
     let mut source: Option<IcrcArchiveCallback> = None;
     let mut calls = 0;
     loop {
+        if !recovery::active(generation) {
+            return Err("stale reader generation".into());
+        }
         let context = |error| match &source {
             Some(callback) => {
                 archive_failure(error, callback.canister_id, &callback.method, &requested)
@@ -771,7 +801,7 @@ async fn icrc_page(
     r: GetBlocksResult,
     requested: Range<u64>,
 ) -> Result<u64, String> {
-    let blocks = icrc_prefix(r, requested.clone()).await?;
+    let blocks = icrc_prefix(generation, r, requested.clone()).await?;
     #[cfg(feature = "debug_api")]
     let (original, block_count) = (requested.start, blocks.len() as u64);
     let mut at = position(&state::read_metadata(), Stream::Observed)
@@ -905,9 +935,13 @@ fn legacy_archived<'a>(
 }
 
 async fn legacy_prefix(
+    generation: u64,
     r: icp_ledger::QueryBlocksResponse,
     requested: &Range<u64>,
 ) -> Result<Vec<icp_ledger::Block>, String> {
+    if !recovery::active(generation) {
+        return Err("stale reader generation".into());
+    }
     if r.blocks.len() > config::LEGACY_ICP_PAGE_SIZE as usize {
         return Err("excessive blocks".into());
     }
@@ -962,7 +996,7 @@ async fn legacy_page(
     boundary: u64,
     final_new_global: &mut Option<Principal>,
 ) -> Result<u64, String> {
-    let blocks = legacy_prefix(r, &requested).await?;
+    let blocks = legacy_prefix(generation, r, &requested).await?;
     let original = position(&state::read_metadata(), s)
         .ok_or("shared cursor invariant violated")?
         .1;
@@ -985,8 +1019,14 @@ async fn legacy_page(
             observe_icp_bounded(generation, id, &b.transaction.operation, &mut record_high).await?;
         }
         if let Some(icp_ledger::Operation::Transfer { from, to, .. }) = &b.transaction.operation {
-            if let Some(admission) =
-                prepare_admission(context, from, to, b.transaction.icrc1_memo.as_deref()).await
+            if let Some(admission) = prepare_admission(
+                generation,
+                context,
+                from,
+                to,
+                b.transaction.icrc1_memo.as_deref(),
+            )
+            .await
             {
                 if let PreparedAdmission::Global(subscriber) = &admission {
                     if matches!(s, Stream::Shared)
@@ -1152,7 +1192,9 @@ async fn mark_global_members_bounded(
         if page.len() < 16 {
             return Ok(());
         }
-        crate::scheduler::yield_reader(generation).await?;
+        if ic_cdk::api::performance_counter(0) >= CONTINUATION_INSTRUCTIONS {
+            crate::scheduler::yield_reader(generation).await?;
+        }
     }
 }
 fn failure(s: Stream, e: &str) {
@@ -1185,7 +1227,7 @@ async fn dispatch_scratch(generation: u64) -> Result<(), String> {
                 // An arbitrary-precision Nat may make a full 256-target Candid
                 // notification too large for a replicated inter-canister call.
                 // A best-effort hint must never strand authoritative scanning.
-                if *payload_ceiling > 1_500_000 {
+                if *payload_ceiling > 2 * 1024 * 1024 {
                     ic_cdk::println!(
                         "POLL_NOTIFICATION_OVERSIZE subscriber={principal} estimated_bytes={payload_ceiling}"
                     );
@@ -1200,7 +1242,7 @@ async fn dispatch_scratch(generation: u64) -> Result<(), String> {
                 if DEBUG_TRAP_DISPATCH.get() {
                     ic_cdk::trap("debug trap after one-way dispatch attempt");
                 }
-                if ic_cdk::api::performance_counter(0) >= 10_000_000_000 {
+                if ic_cdk::api::performance_counter(0) >= CONTINUATION_INSTRUCTIONS {
                     crate::scheduler::yield_reader(generation).await?;
                 }
             }
@@ -1208,7 +1250,9 @@ async fn dispatch_scratch(generation: u64) -> Result<(), String> {
             if page.len() < 8 {
                 break;
             }
-            crate::scheduler::yield_reader(generation).await?;
+            if ic_cdk::api::performance_counter(0) >= CONTINUATION_INSTRUCTIONS {
+                crate::scheduler::yield_reader(generation).await?;
+            }
         }
     }
     Ok(())
@@ -1228,7 +1272,7 @@ pub async fn run_poll(generation: u64) {
     // With an uninitialized cursor this reads only the tip and admits nothing.
     if !state::read_metadata().admission_bootstrapped {
         let attempt = notification_driven
-            .then(crate::scheduler::AdmissionAttempt::begin)
+            .then(|| crate::scheduler::AdmissionAttempt::begin(generation))
             .flatten();
         if !notification_driven || attempt.is_some() {
             let stream = if shared {
@@ -1237,19 +1281,26 @@ pub async fn run_poll(generation: u64) {
                 Stream::Admission
             };
             if let Err(e) = scan_legacy(generation, stream, 0).await {
+                if !recovery::active(generation) {
+                    return;
+                }
                 failure(stream, &e);
                 if shared {
                     return;
                 }
             } else if let Some(attempt) = attempt {
+                if !recovery::active(generation) {
+                    return;
+                }
                 attempt.finish();
             }
         }
     }
-    let profile = match crate::instance::ensure_observed_profile().await {
+    let profile = match crate::instance::ensure_observed_profile(generation).await {
         Ok(p) => p,
         Err(e) => {
             match e {
+                crate::instance::ProfileError::StaleGeneration => return,
                 crate::instance::ProfileError::ReserveProtection => {}
                 crate::instance::ProfileError::ObservedLedger(message) => {
                     logging::observed_ledger_failure(&message)
@@ -1264,13 +1315,22 @@ pub async fn run_poll(generation: u64) {
             return;
         }
     };
+    if !recovery::active(generation) {
+        return;
+    }
     let dispatch = if shared {
         match scan_legacy(generation, Stream::Shared, profile.decimals).await {
             Ok(scan) => {
+                if !recovery::active(generation) {
+                    return;
+                }
                 logging::ledger_recovered_all();
                 scan.activity
             }
             Err(e) => {
+                if !recovery::active(generation) {
+                    return;
+                }
                 failure(Stream::Shared, &e);
                 return;
             }
@@ -1278,10 +1338,16 @@ pub async fn run_poll(generation: u64) {
     } else {
         let activity = match scan_icrc(generation, r.observed_ledger).await {
             Ok(scan) => {
+                if !recovery::active(generation) {
+                    return;
+                }
                 logging::observed_ledger_recovered();
                 scan.activity
             }
             Err(e) => {
+                if !recovery::active(generation) {
+                    return;
+                }
                 failure(Stream::Observed, &e);
                 false
             }
@@ -1293,17 +1359,21 @@ pub async fn run_poll(generation: u64) {
             return;
         }
         let attempt = notification_driven
-            .then(crate::scheduler::AdmissionAttempt::begin)
+            .then(|| crate::scheduler::AdmissionAttempt::begin(generation))
             .flatten();
         if !notification_driven || attempt.is_some() {
             match scan_legacy(generation, Stream::Admission, profile.decimals).await {
                 Ok(_) => {
+                    if !recovery::active(generation) {
+                        return;
+                    }
                     if let Some(attempt) = attempt {
                         attempt.finish();
                     }
                     logging::icp_admission_ledger_recovered();
                 }
-                Err(e) => failure(Stream::Admission, &e),
+                Err(e) if recovery::active(generation) => failure(Stream::Admission, &e),
+                Err(_) => return,
             }
         }
         activity

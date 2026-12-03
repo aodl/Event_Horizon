@@ -3417,6 +3417,79 @@ mod tests {
     }
 
     #[test]
+    #[ignore = "replicated ICRC-3 replies with large arbitrary-precision amounts"]
+    fn large_generic_nat_replacement_and_notification_do_not_strand_cursor() -> Result<()> {
+        let env = Env::new_two_ledgers()?;
+        env.poll()?;
+        env.admit(7, None, 1_000_000_000)?;
+        let source = account_id(Principal::from_slice(&[9]), [0; 32]);
+        let target = account_id(env.subscriber, numbered(7));
+        // Two real replicated fixture blocks exercise decode, comparison,
+        // stable replacement, dispatch encoding, and later cleanup.
+        let smaller = candid::Nat(candid::Nat::from(1u8).0 << (8 * 16_000));
+        let larger = candid::Nat(candid::Nat::from(1u8).0 << (8 * 32_000));
+        println!("large_nat: appending replacement blocks");
+        let first = env.append_observed_nat(source.clone(), target.clone(), smaller)?;
+        let second = env.append_observed_nat(source.clone(), target.clone(), larger.clone())?;
+        println!("large_nat: polling replacement blocks");
+        env.poll()?;
+        assert_eq!(env.state()?.observed_next_block, second + 1);
+        env.wait_for_matches(&[PokeMatch {
+            subject: env.subscriber,
+            target: WatchTarget::Subaccount(7),
+            first_block_index: first,
+            max_amount: larger,
+        }])?;
+
+        let huge = candid::Nat(candid::Nat::from(1u8).0 << (8 * 40_000));
+        println!("large_nat: appending 40,000-byte amount");
+        let large_block = env.append_observed_nat(source, target, huge.clone())?;
+        let before = env.subscriber_observation()?.pokes;
+        println!("large_nat: polling 40,000-byte amount");
+        env.poll()?;
+        assert_eq!(
+            env.state()?.observed_next_block,
+            large_block + 1,
+            "logs={}",
+            env.public_logs()?
+        );
+        env.wait_for_pokes(before + 1)?;
+        assert_eq!(
+            query::<_, Vec<PokeMatch>>(&env.pic, env.subscriber, "debug_last_matches", ())?,
+            vec![PokeMatch {
+                subject: env.subscriber,
+                target: WatchTarget::Subaccount(7),
+                first_block_index: large_block,
+                max_amount: huge,
+            }]
+        );
+        update::<_, bool>(
+            &env.pic,
+            env.event_horizon,
+            "debug_delete_one_scratch_entry",
+            (),
+        )?;
+        let logs = env.public_logs()?;
+        assert!(logs.contains("SCRATCH_DELETE_INSTRUCTIONS"));
+        println!(
+            "{}",
+            logs.lines()
+                .filter(|line| line.contains("SCRATCH_DELETE_INSTRUCTIONS"))
+                .next_back()
+                .unwrap()
+        );
+        env.append_observed(
+            account_id(Principal::from_slice(&[9]), [0; 32]),
+            account_id(Principal::from_slice(&[8]), [0; 32]),
+            1,
+            None,
+        )?;
+        env.poll()?; // Delete the large scratch value before the next scan.
+        assert_eq!(env.state()?.observed_next_block, large_block + 2);
+        Ok(())
+    }
+
+    #[test]
     #[ignore = "builds wasm and runs PocketIC"]
     fn outbound_poke_retains_first_256_specific_targets() -> Result<()> {
         let env = Env::new()?;
@@ -4879,6 +4952,71 @@ mod tests {
             env.public_logs()?
         );
         env.wait_for_subscriber("next completed poll", |value| value.pokes == 2)?;
+        Ok(())
+    }
+
+    #[test]
+    #[ignore = "repeats genuine cleanup instruction exhaustion without growing scratch"]
+    fn persistent_cleanup_fault_retries_with_bounded_scratch_and_later_recovers() -> Result<()> {
+        let env = Env::new()?;
+        env.poll()?;
+        env.admit(7, None, 10 * ICP_E8S)?;
+        let first = env.append(
+            account_id(Principal::from_slice(&[91, 1]), [0; 32]),
+            account_id(env.subscriber, numbered(7)),
+            20,
+            None,
+        )?;
+        env.poll()?;
+        env.wait_for_subscriber("initial notification", |value| value.pokes == 1)?;
+        let scratch: Vec<u64> = query(&env.pic, env.event_horizon, "debug_scratch_counts", ())?;
+        assert_eq!(scratch, vec![1, 1]);
+        update::<_, ()>(
+            &env.pic,
+            env.event_horizon,
+            "debug_exhaust_cleanup_for",
+            7_205u64,
+        )?;
+        env.set_scheduler_liquid_cycles_override(Some(2_000_000_000_000))?;
+        update::<_, ()>(&env.pic, env.event_horizon, "debug_start_schedulers", ())?;
+        for failures in 1..=2 {
+            for _ in 0..40 {
+                env.pic.tick();
+                if env.public_logs()?.matches("IC0522").count() >= failures {
+                    break;
+                }
+            }
+            assert!(env.public_logs()?.matches("IC0522").count() >= failures);
+            assert_eq!(env.state()?.observed_next_block, first + 1);
+            assert_eq!(
+                query::<_, Vec<u64>>(&env.pic, env.event_horizon, "debug_scratch_counts", ())?,
+                scratch
+            );
+            if failures == 1 {
+                env.pic.advance_time(std::time::Duration::from_secs(3_601));
+            }
+        }
+        update::<_, ()>(
+            &env.pic,
+            env.event_horizon,
+            "debug_exhaust_cleanup_for",
+            0u64,
+        )?;
+        let next = env.append(
+            account_id(Principal::from_slice(&[91, 1]), [0; 32]),
+            account_id(env.subscriber, numbered(7)),
+            30,
+            None,
+        )?;
+        env.pic.advance_time(std::time::Duration::from_secs(3_601));
+        for _ in 0..60 {
+            env.pic.tick();
+            if env.state()?.observed_next_block == next + 1 {
+                break;
+            }
+        }
+        assert_eq!(env.state()?.observed_next_block, next + 1);
+        env.wait_for_subscriber("post-cleanup notification", |value| value.pokes == 2)?;
         Ok(())
     }
 

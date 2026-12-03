@@ -231,12 +231,9 @@ pub(crate) fn mark_global(generation: u64, subscriber: Principal) {
 /// remains allocated until the canister is retired.
 pub(crate) fn clear_batch(limit: usize) -> bool {
     assert!(limit > 0);
-    let keys = targets(|m| {
-        m.iter()
-            .take(limit)
-            .map(|entry| entry.key().clone())
-            .collect::<Vec<_>>()
-    });
+    // A value may contain a near-payload-limit Nat. Traverse keys without
+    // decoding every value merely to choose the next deletion.
+    let keys = targets(|m| m.keys().take(limit).collect::<Vec<_>>());
     if !keys.is_empty() {
         targets(|m| {
             for key in keys {
@@ -245,12 +242,7 @@ pub(crate) fn clear_batch(limit: usize) -> bool {
         });
         return false;
     }
-    let keys = recipients(|m| {
-        m.iter()
-            .take(limit)
-            .map(|entry| entry.key().clone())
-            .collect::<Vec<_>>()
-    });
+    let keys = recipients(|m| m.keys().take(limit).collect::<Vec<_>>());
     recipients(|m| {
         for key in keys {
             m.remove(&key);
@@ -259,12 +251,29 @@ pub(crate) fn clear_batch(limit: usize) -> bool {
     targets(|m| m.is_empty()) && recipients(|m| m.is_empty())
 }
 
+pub(crate) fn is_empty() -> bool {
+    // A new canister with no matches need not allocate two 8-MiB stable-map
+    // regions merely to finish an empty poll. An interrupted/upgrade poll has
+    // `Recovery.cleaning=true` and initialises these maps during cleanup
+    // before another generation can begin.
+    TARGETS.with_borrow(|slot| slot.as_ref().is_none_or(|map| map.is_empty()))
+        && RECIPIENTS.with_borrow(|slot| slot.as_ref().is_none_or(|map| map.is_empty()))
+}
+
+#[cfg(feature = "debug_api")]
+pub(crate) fn counts() -> (u64, u64) {
+    (targets(|map| map.len()), recipients(|map| map.len()))
+}
+
 pub(crate) fn recipient_page(
     generation: u64,
     after: Option<Principal>,
     limit: usize,
 ) -> Vec<(Principal, bool, u16, u64)> {
     assert!(limit > 0);
+    if RECIPIENTS.with_borrow(|slot| slot.is_none()) {
+        return Vec::new();
+    }
     let prefix = generation.to_be_bytes();
     let start = after
         .map(|principal| RangeBound::Excluded(RecipientKey::new(generation, principal)))
@@ -290,6 +299,9 @@ pub(crate) fn target_page(
     generation: u64,
     recipient: Principal,
 ) -> Vec<crate::clients::subscriber::PokeMatch> {
+    if TARGETS.with_borrow(|slot| slot.is_none()) {
+        return Vec::new();
+    }
     let prefix = RecipientKey::new(generation, recipient).0;
     targets(|map| {
         map.range((

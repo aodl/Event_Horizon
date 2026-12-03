@@ -143,12 +143,12 @@ pub(crate) fn touch(generation: u64) {
     }
 }
 
-pub(crate) fn complete(generation: u64) {
+pub(crate) fn complete(generation: u64, has_scratch: bool) {
     if active(generation) {
         update(|state| {
             state.active = false;
             state.attempt = None;
-            state.cleaning = true;
+            state.cleaning = has_scratch;
         });
     }
 }
@@ -190,10 +190,24 @@ pub(crate) fn interrupt(generation: u64, now: u64) -> Option<(Attempt, u64)> {
 pub(crate) fn recover_upgrade(now: u64) {
     let state = read();
     if state.active {
-        let _ = interrupt(state.generation, now);
+        // An operator upgrade interrupts an otherwise healthy reader. It is
+        // not evidence that its page size was unsafe.
+        update(|value| {
+            value.active = false;
+            value.attempt = None;
+            value.cleaning = true;
+            value.retry_at = now.saturating_add(RETRY_NANOS);
+        });
     }
 }
 
 pub(crate) fn finish_cleaning() {
     update(|value| value.cleaning = false);
+}
+
+#[cfg(feature = "debug_api")]
+pub(crate) fn debug_set_legacy_limit(limit: u64) {
+    assert!((1..=config::LEGACY_ICP_PAGE_SIZE).contains(&limit));
+    assert!(!read().active);
+    update(|value| value.legacy_limit = limit);
 }
