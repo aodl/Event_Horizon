@@ -691,3 +691,21 @@ Nat replacement/notification. Their raw output is in
 the other targeted scenarios listed above are outstanding. This draft must
 not be merged or deployed until those gates and the single-operation liveness
 limitations are resolved or explicitly accepted through independent review.
+
+An additional final-source rerun exposed a concrete failing upgrade scenario:
+`upgrade_abandons_incomplete_poll_scratch_and_recovers_from_committed_cursor`.
+The first matching prefix was committed and the poll lane had a timer, but the
+expected gated Historian request was not entered within the fixture's 60
+PocketIC ticks. The preceding genuine watcher and cleanup exhaustion tests
+passed in `evidence/reader-recovery-existing-regressions-final.txt`; the batch
+stopped at this upgrade failure. The diagnostic query showed durable
+`active=false`, generation 3, `retry_at=0`, `cleaning=true`, a non-running
+transient poll lane and three
+timer registrations. The trace is retained in
+`evidence/reader-recovery-upgrade-regression-failure.txt`. The cause has not
+been established; a possible scheduling or fixture-boundary interaction must
+be investigated. A one-line timer-coalescing hypothesis was tested locally,
+did not fix the scenario and was reverted. This failure is a release blocker,
+regardless of the passing focused resource-exhaustion tests. The diagnostic
+test binary added state to the failure message; it did not alter assertions,
+fixture data or timeout settings.

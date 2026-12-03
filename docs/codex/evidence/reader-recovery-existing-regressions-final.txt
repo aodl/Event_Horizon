@@ -1,0 +1,116 @@
+
+running 1 test
+2026-12-03T17:45:02.337437Z  INFO pocket_ic_server: The PocketIC server is listening on port 36877
+2021-05-06 19:17:10.000000021 UTC: [Canister xu6vt-ul777-77777-aaacq-cai] HEALTH day=18753 observed_ledger=xp3jw-ot777-77777-aaaaa-cai reader=icp_legacy symbol=pending neuron_support=none mode=ReserveProtection liquid_cycles=199831207239948 observed_cursor=0 admission_cursor=0 watched_accounts=0 global_subscribers=0 pricing_initialized=false
+2021-05-06 19:17:10.000000022 UTC: [Canister xu6vt-ul777-77777-aaacq-cai] CONFIG observed_ledger=xp3jw-ot777-77777-aaaaa-cai symbol=ICP decimals=8 icrc2_transfer_from=true neuron_governance=rrkah-fqaaa-aaaaa-aaaaq-cai
+2021-05-06 19:17:10.000000027 UTC: [Canister xu6vt-ul777-77777-aaacq-cai] POLL_MODE_CHANGE from=ReserveProtection to=Economy liquid_cycles=2000000000000
+2021-05-06 19:17:10.000000047 UTC: [Canister xu6vt-ul777-77777-aaacq-cai] POLL_EXECUTION_INTERRUPTED call rejected: 5 - IC0522: Error from Canister xu6vt-ul777-77777-aaacq-cai: Canister exceeded the limit of 40000000000 instructions for single message execution..
+Try optimizing this method to consume fewer instructions or split the work across multiple messages. See documentation: https://docs.internetcomputer.org/references/execution-errors#instruction-limit-exceeded
+2021-05-06 19:17:10.000000047 UTC: [Canister xu6vt-ul777-77777-aaacq-cai] READER_ATTEMPT_INTERRUPTED stream=SharedIcp cursor=0 attempted=512 retry_limit=256
+watcher_continuation_recovery=POLL_EXECUTION_INTERRUPTED call rejected: 5 - IC0522: Error from Canister xu6vt-ul777-77777-aaacq-cai: Canister exceeded the limit of 40000000000 instructions for single message execution.. | READER_ATTEMPT_INTERRUPTED stream=SharedIcp cursor=0 attempted=512 retry_limit=256
+test tests::watcher_continuation_instruction_exhaustion_discards_old_scratch ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 164 filtered out; finished in 48.88s
+
+
+running 1 test
+2026-12-03T17:45:51.338707Z  INFO pocket_ic_server: The PocketIC server is listening on port 41835
+2021-05-06 19:17:10.000000021 UTC: [Canister xu6vt-ul777-77777-aaacq-cai] HEALTH day=18753 observed_ledger=xp3jw-ot777-77777-aaaaa-cai reader=icp_legacy symbol=pending neuron_support=none mode=ReserveProtection liquid_cycles=199831207239948 observed_cursor=0 admission_cursor=0 watched_accounts=0 global_subscribers=0 pricing_initialized=false
+2021-05-06 19:17:10.000000022 UTC: [Canister xu6vt-ul777-77777-aaacq-cai] CONFIG observed_ledger=xp3jw-ot777-77777-aaaaa-cai symbol=ICP decimals=8 icrc2_transfer_from=true neuron_governance=rrkah-fqaaa-aaaaa-aaaaq-cai
+2021-05-06 19:17:10.000000030 UTC: [Canister xu6vt-ul777-77777-aaacq-cai] POLL_MODE_CHANGE from=ReserveProtection to=Economy liquid_cycles=2000000000000
+test tests::scratch_cleanup_instruction_exhaustion_recovers_without_replaying_notifications has been running for over 60 seconds
+2021-05-06 19:17:10.000000051 UTC: [Canister xu6vt-ul777-77777-aaacq-cai] [ic-cdk-timers] timer failed (code 5): IC0522: Error from Canister xu6vt-ul777-77777-aaacq-cai: Canister exceeded the limit of 40000000000 instructions for single message execution..
+Try optimizing this method to consume fewer instructions or split the work across multiple messages. See documentation: https://docs.internetcomputer.org/references/execution-errors#instruction-limit-exceeded
+test tests::scratch_cleanup_instruction_exhaustion_recovers_without_replaying_notifications ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 164 filtered out; finished in 88.33s
+
+
+running 1 test
+   Compiling unicode-ident v1.0.24
+   Compiling version_check v0.9.5
+   Compiling proc-macro2 v1.0.106
+   Compiling generic-array v0.14.7
+   Compiling autocfg v1.5.0
+   Compiling quote v1.0.45
+   Compiling num-traits v0.2.19
+   Compiling find-msvc-tools v0.1.9
+   Compiling syn v2.0.117
+   Compiling shlex v1.3.0
+   Compiling cc v1.2.56
+   Compiling typenum v1.19.0
+   Compiling memchr v2.8.0
+   Compiling object v0.37.3
+   Compiling serde_derive v1.0.228
+   Compiling thiserror-impl v1.0.69
+   Compiling serde_core v1.0.228
+   Compiling ar_archive_writer v0.5.1
+   Compiling syn v1.0.109
+   Compiling cfg-if v1.0.4
+   Compiling either v1.15.0
+   Compiling psm v0.1.30
+   Compiling block-buffer v0.10.4
+   Compiling crypto-common v0.1.7
+   Compiling lazy_static v1.5.0
+   Compiling serde v1.0.228
+   Compiling digest v0.10.7
+   Compiling stacker v0.1.23
+   Compiling ident_case v1.0.1
+   Compiling cpufeatures v0.2.17
+   Compiling strsim v0.11.1
+   Compiling darling_core v0.23.0
+   Compiling binread_derive v2.1.0
+   Compiling sha2 v0.10.9
+   Compiling thiserror v1.0.69
+   Compiling crc32fast v1.5.0
+   Compiling num-integer v0.1.46
+   Compiling libc v0.2.183
+   Compiling candid_derive v0.10.29
+   Compiling slotmap v1.1.1
+   Compiling arrayvec v0.5.2
+   Compiling data-encoding v2.10.0
+   Compiling unicode-width v0.2.2
+   Compiling heck v0.5.0
+   Compiling typed-arena v2.0.2
+   Compiling pretty v0.12.5
+   Compiling strum_macros v0.26.4
+   Compiling ic_principal v0.1.2
+   Compiling anyhow v1.0.103
+   Compiling num-bigint v0.4.6
+   Compiling darling_macro v0.23.0
+   Compiling binread v2.2.0
+   Compiling serde_bytes v0.11.19
+   Compiling leb128 v0.2.5
+   Compiling hex v0.4.3
+   Compiling byteorder v1.5.0
+   Compiling candid v0.10.29
+   Compiling darling v0.23.0
+   Compiling strum v0.26.3
+   Compiling thiserror-impl v2.0.18
+   Compiling smallvec v1.15.1
+   Compiling ic0 v1.1.0
+   Compiling ic-cdk-executor v2.0.0
+   Compiling thiserror v2.0.18
+   Compiling ic-error-types v0.2.0
+test tests::upgrade_abandons_incomplete_poll_scratch_and_recovers_from_committed_cursor has been running for over 60 seconds
+   Compiling ic-cdk-macros v0.20.1
+   Compiling pin-project-lite v0.2.17
+   Compiling ic-cdk v0.20.1
+   Compiling mock-historian v0.1.0 (/home/codexdev/legacy-icp-recovery/tests/mocks/mock-historian)
+    Finished `release` profile [optimized] target(s) in 1m 14s
+2026-12-03T17:48:33.870459Z  INFO pocket_ic_server: The PocketIC server is listening on port 44625
+2021-05-06 19:17:10.000000021 UTC: [Canister xu6vt-ul777-77777-aaacq-cai] HEALTH day=18753 observed_ledger=xp3jw-ot777-77777-aaaaa-cai reader=icp_legacy symbol=pending neuron_support=none mode=ReserveProtection liquid_cycles=199831207239948 observed_cursor=0 admission_cursor=0 watched_accounts=0 global_subscribers=0 pricing_initialized=false
+2021-05-06 19:17:10.000000028 UTC: [Canister xu6vt-ul777-77777-aaacq-cai] CONFIG observed_ledger=xp3jw-ot777-77777-aaaaa-cai symbol=ICP decimals=8 icrc2_transfer_from=true neuron_governance=rrkah-fqaaa-aaaaa-aaaaq-cai
+2021-05-06 19:17:10.000000036 UTC: [Canister xu6vt-ul777-77777-aaacq-cai] POLL_MODE_CHANGE from=ReserveProtection to=Economy liquid_cycles=2000000000000
+Error: state=Ok(DebugState { admission_bootstrapped: true, admission_next_block: 3, observed_bootstrapped: true, observed_next_block: 3, polling_mode: Economy, subscriptions: 2, global_subscriptions: 0, cmc_state: "Idle", surplus_policy: "SurplusPolicyState { initialized: true, epoch_started_at_seconds: 1620328630, epoch_min_liquid_cycles: 199636136083079, diversion_level: 0 }", surplus_destination: Some(Principal { len: 10, bytes: [127, 255, 255, 255, 255, 224, 0, 3, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] }), pricing: Pricing { initialized: true, current: Price { account_icp: 10, range_icp: 20, global_icp: 1000 }, current_effective_at: 1620328630, next: None, next_effective_at: 1622505600, next_freeze_at: 1621900800, observed_floor_xdr_permyriad: 10000, floor_observed_at: 1620328630, latest_xdr_permyriad: 10000, latest_observed_at: 1620328630, next_carried_forward_due_to_stale_rate: false } }) gate=Ok(PokeHistorianGate { entered: 0, waiting: true }) logs=Ok("HEALTH day=18753 observed_ledger=xp3jw-ot777-77777-aaaaa-cai reader=icp_legacy symbol=pending neuron_support=none mode=ReserveProtection liquid_cycles=199831207239948 observed_cursor=0 admission_cursor=0 watched_accounts=0 global_subscribers=0 pricing_initialized=false\nCONFIG observed_ledger=xp3jw-ot777-77777-aaaaa-cai symbol=ICP decimals=8 icrc2_transfer_from=true neuron_governance=rrkah-fqaaa-aaaaa-aaaaq-cai\nPOLL_MODE_CHANGE from=ReserveProtection to=Economy liquid_cycles=2000000000000")
+
+Caused by:
+    did not observe pending Historian after a committed matching prefix
+test tests::upgrade_abandons_incomplete_poll_scratch_and_recovers_from_committed_cursor ... FAILED
+
+failures:
+
+failures:
+    tests::upgrade_abandons_incomplete_poll_scratch_and_recovers_from_committed_cursor
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 164 filtered out; finished in 85.50s
