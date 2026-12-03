@@ -186,3 +186,7 @@ recovery when the platform cannot execute or answer that child.
 Larger-page experiments and adaptation were not started because the
 single-block review found unbounded per-recipient processing. A production
 draft PR would misrepresent this prototype's readiness.
+
+The locked backend unit suite also passed all 107 tests, including the
+independent randomized matching oracle. The instruction-exhaustion PocketIC
+case and these checks validate the prototype only within the stated bounds.
