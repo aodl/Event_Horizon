@@ -692,20 +692,23 @@ the other targeted scenarios listed above are outstanding. This draft must
 not be merged or deployed until those gates and the single-operation liveness
 limitations are resolved or explicitly accepted through independent review.
 
-An additional final-source rerun exposed a concrete failing upgrade scenario:
-`upgrade_abandons_incomplete_poll_scratch_and_recovers_from_committed_cursor`.
-The first matching prefix was committed and the poll lane had a timer, but the
-expected gated Historian request was not entered within the fixture's 60
-PocketIC ticks. The preceding genuine watcher and cleanup exhaustion tests
-passed in `evidence/reader-recovery-existing-regressions-final.txt`; the batch
-stopped at this upgrade failure. The diagnostic query showed durable
-`active=false`, generation 3, `retry_at=0`, `cleaning=true`, a non-running
-transient poll lane and three
-timer registrations. The trace is retained in
-`evidence/reader-recovery-upgrade-regression-failure.txt`. The cause has not
-been established; a possible scheduling or fixture-boundary interaction must
-be investigated. A one-line timer-coalescing hypothesis was tested locally,
-did not fix the scenario and was reverted. This failure is a release blocker,
-regardless of the passing focused resource-exhaustion tests. The diagnostic
-test binary added state to the failure message; it did not alter assertions,
-fixture data or timeout settings.
+An initial rerun of
+`upgrade_abandons_incomplete_poll_scratch_and_recovers_from_committed_cursor`
+failed because the local `EH_OPT_MOCK_DIR` shortcut loaded the ordinary mock
+Historian instead of this test's `interleaving_gate` build. Its gate counter
+remained zero, while the backend correctly committed both fixture blocks and
+the second subscription. The misleading failure is retained in
+`evidence/reader-recovery-upgrade-regression-failure.txt`; the preceding
+watcher and cleanup tests passed in
+`evidence/reader-recovery-existing-regressions-final.txt`. With the required
+Historian build and no frozen-mock override, the unmodified regression passed;
+its raw output is in `evidence/reader-recovery-upgrade-correct-fixture.txt`.
+No production code change, assertion change, timeout increase or test-time
+advance was needed. A timer-coalescing hypothesis was tested locally and
+reverted after it did not address the fixture failure. The corrected fixture
+result does not remove the other outstanding safety and resource gates above.
+PocketIC logged two `dlmalloc` assertions during the upgrade run even though
+the regression's cursor, subscription and abandoned-notification assertions
+passed. The source of those simulator messages has not been isolated and
+should be checked before treating upgrade interruption behaviour as fully
+validated.
