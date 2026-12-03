@@ -503,8 +503,11 @@ the actual message-atomic rollback observed in PocketIC.
 
 ### Scope and remaining gates
 
-This candidate changes about 900 production source lines including the two
-new small stable-state modules. IDs 16-18 are new; IDs 0-15 and their encodings
+Relative to the published prototype, the backend runtime source files contain
+1,354 added and 203 removed lines; these counts include debug-only fault
+instrumentation in those files. The two new stable-state modules account for
+567 of the added lines. This is a substantial correctness cost and needs
+independent review. IDs 16-18 are new; IDs 0-15 and their encodings
 remain untouched. The legacy ceiling stays 512 and the generic response
 validation stays 256. There are no new dependencies, external Ledger calls,
 public Candid methods, worker changes or financial-policy changes. A healthy
