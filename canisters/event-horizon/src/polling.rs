@@ -15,6 +15,7 @@ use icrc_ledger_types::{
     },
 };
 use std::{
+    cell::Cell,
     collections::{BTreeMap, BTreeSet},
     ops::Range,
 };
@@ -218,6 +219,57 @@ enum Stream {
     Admission,
     Observed,
     Shared,
+}
+
+#[derive(Clone, Copy)]
+struct LegacyAttempt {
+    stream: Stream,
+    cursor: u64,
+    length: u64,
+}
+
+thread_local! {
+    static LEGACY_ATTEMPT: Cell<Option<LegacyAttempt>> = const { Cell::new(None) };
+    static LEGACY_LIMIT: Cell<u64> = const { Cell::new(config::LEGACY_ICP_PAGE_SIZE) };
+    #[cfg(feature = "debug_api")]
+    static DEBUG_EXHAUST_PAGE: Cell<Option<(u64, u64)>> = const { Cell::new(None) };
+}
+
+#[cfg(feature = "debug_api")]
+#[ic_cdk::update]
+fn debug_exhaust_legacy_at(cursor: u64, minimum_length: u64) {
+    DEBUG_EXHAUST_PAGE.with(|fault| fault.set(Some((cursor, minimum_length))));
+}
+
+// Called by the supervisor in a different call context from the failed execution.
+pub fn recover_interrupted_legacy_attempt() {
+    if let Some(attempt) = LEGACY_ATTEMPT.take() {
+        let limit = (attempt.length / 2).max(1);
+        LEGACY_LIMIT.set(limit);
+        ic_cdk::println!(
+            "LEGACY_ATTEMPT_INTERRUPTED stream={} cursor={} attempted={} retry_limit={limit}",
+            name(attempt.stream),
+            attempt.cursor,
+            attempt.length
+        );
+    }
+}
+
+async fn read_legacy_page(
+    stream: Stream,
+    ledger: Principal,
+    cursor: u64,
+    length: u64,
+) -> Result<icp_ledger::QueryBlocksResponse, String> {
+    // If dispatch suspends, the marker survives a trap in the reply, archive,
+    // or Historian callback. The supervisor can inspect it without running
+    // any of this future's destructors.
+    LEGACY_ATTEMPT.set(Some(LegacyAttempt {
+        stream,
+        cursor,
+        length,
+    }));
+    icp_ledger::query_blocks(ledger, cursor, length).await
 }
 
 fn position(m: &state::Metadata, s: Stream) -> Option<(bool, u64)> {
@@ -820,6 +872,16 @@ async fn legacy_page(
         ic_cdk::api::time,
     );
     commit(s, true, end);
+    #[cfg(feature = "debug_api")]
+    if DEBUG_EXHAUST_PAGE
+        .get()
+        .is_some_and(|(cursor, minimum)| original == cursor && blocks.len() as u64 >= minimum)
+    {
+        loop {
+            std::hint::black_box(ic_cdk::api::performance_counter(0));
+        }
+    }
+    LEGACY_ATTEMPT.set(None);
     if let Some(order) = shared_globals {
         for (subscriber, admitted_at) in page_global_admissions {
             order.admitted_at.entry(subscriber).or_insert(admitted_at);
@@ -829,6 +891,14 @@ async fn legacy_page(
     Ok(end)
 }
 async fn scan_legacy(s: Stream, decimals: u8) -> Result<CompletedScan, String> {
+    let result = scan_legacy_pages(s, decimals).await;
+    // A returned error is not an interrupted execution. Short replies, normal
+    // rejects, invalid data and reserve protection leave the size alone.
+    LEGACY_ATTEMPT.set(None);
+    result
+}
+
+async fn scan_legacy_pages(s: Stream, decimals: u8) -> Result<CompletedScan, String> {
     let mut out = BTreeMap::new();
     let r = config::runtime();
     let Some((ready, mut at)) = position(&state::read_metadata(), s) else {
@@ -859,8 +929,8 @@ async fn scan_legacy(s: Stream, decimals: u8) -> Result<CompletedScan, String> {
         accounts: None,
         relations: None,
     };
-    let first_length = page_length(at, None, config::LEGACY_ICP_PAGE_SIZE);
-    let first = icp_ledger::query_blocks(r.icp_ledger, at, first_length).await?;
+    let first_length = page_length(at, None, LEGACY_LIMIT.get());
+    let first = read_legacy_page(s, r.icp_ledger, at, first_length).await?;
     let boundary = first.chain_length;
     let mut next = Some((first, first_length));
     let mut activity = false;
@@ -868,11 +938,8 @@ async fn scan_legacy(s: Stream, decimals: u8) -> Result<CompletedScan, String> {
         let (response, requested_length) = match next.take() {
             Some(value) => value,
             None => {
-                let length = page_length(at, Some(boundary - at), config::LEGACY_ICP_PAGE_SIZE);
-                (
-                    icp_ledger::query_blocks(r.icp_ledger, at, length).await?,
-                    length,
-                )
+                let length = page_length(at, Some(boundary - at), LEGACY_LIMIT.get());
+                (read_legacy_page(s, r.icp_ledger, at, length).await?, length)
             }
         };
         at = legacy_page(

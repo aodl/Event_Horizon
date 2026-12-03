@@ -425,3 +425,55 @@ fn canonical_worker_pokes_respect_reserve_and_recover_after_trap() -> Result<()>
     assert_eq!(env.scheduler_lane_counts("poll")?, [3, 0]);
     Ok(())
 }
+
+#[test]
+#[ignore = "exhausts a real replicated backend callback instruction budget"]
+fn legacy_page_instruction_exhaustion_resumes_from_committed_prefix() -> Result<()> {
+    use std::time::Duration;
+    let env = Env::new()?;
+    let pic = &env.pic;
+    let backend = env.event_horizon;
+    env.price_once()?;
+    env.poll()?;
+    let first = env.state()?.observed_next_block;
+    env.append_ledger_batch(DebugBatchKind::Irrelevant, 512)?;
+    env.append_account_admission_for(env.subscriber, 7, None, 10 * ICP_E8S)?;
+    env.append_ledger_batch(DebugBatchKind::Irrelevant, 510)?;
+    let demo_block = env.append(
+        account_id(Principal::from_slice(&[91]), [0; 32]),
+        account_id(backend, [0; 32]),
+        1,
+        None,
+    )?;
+    let demo = || query::<_, Option<candid::Reserved>>(pic, backend, "get_demo_result", demo_block);
+    pic.update_call(backend, Principal::anonymous(), "debug_exhaust_legacy_at",
+        candid::encode_args((first + 512, 512u64))?).map_err(|e| anyhow!("{e:?}"))?;
+    assert!(pic
+        .update_call(backend, Principal::anonymous(), "<event horizon internal> supervised_poll", candid::encode_args(())?)
+        .is_err());
+    env.set_scheduler_liquid_cycles_override(Some(2_000_000_000_000))?;
+    update::<_, ()>(pic, backend, "debug_start_schedulers", ())?;
+    wait_for_poke_test(pic, "replicated instruction limit and recovery", || {
+        Ok(env.public_logs()?.contains("attempted=512 retry_limit=256"))
+    })?;
+    let logs = env.public_logs()?;
+    println!("{logs}");
+    assert!(logs.contains("exceeded the limit of 40000000000 instructions"), "{logs}");
+    assert_eq!(env.state()?.observed_next_block, first + 512);
+    assert_eq!(env.state()?.admission_next_block, first + 512);
+    assert!(env.subscription(7)?.is_none());
+    assert!(demo()?.is_none());
+    assert_eq!(env.scheduler_lane_state("poll")?, [false, true]);
+    assert_eq!(env.scheduler_lane_counts("poll")?[0], 1);
+    pic.advance_time(Duration::from_secs(3601));
+    wait_for_poke_test(pic, "smaller pages without an external wake", || {
+        Ok(env.state()?.observed_next_block == demo_block + 1
+            && env.scheduler_lane_state("poll")? == [false, true])
+    })?;
+    assert_eq!(env.state()?.admission_next_block, demo_block + 1);
+    assert_eq!(env.state()?.subscriptions, 1);
+    assert!(env.subscription(7)?.is_some());
+    assert!(demo()?.is_some());
+    assert_eq!(env.scheduler_lane_counts("poll")?, [2, 0]);
+    Ok(())
+}

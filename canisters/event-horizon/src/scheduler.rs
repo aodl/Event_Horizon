@@ -15,6 +15,7 @@ thread_local! {
     static ADMISSION_PENDING: Cell<bool> = const { Cell::new(false) };
     static POLL_WAKE_PENDING: Cell<bool> = const { Cell::new(false) };
     static LAST_ADMISSION_START: Cell<Option<u64>> = const { Cell::new(None) };
+    static POLL_RETRY_AT: Cell<u64> = const { Cell::new(0) };
     static POLL_RUNNING: Cell<bool> = const { Cell::new(false) };
     static FUNDING_RUNNING: Cell<bool> = const { Cell::new(false) };
     static PRICING_RUNNING: Cell<bool> = const { Cell::new(false) };
@@ -340,6 +341,16 @@ impl Drop for AdmissionAttempt {
     }
 }
 
+// The existing timer owns the guard. A child method trap, including a
+// failure during its cleanup, cannot roll back the parent's committed guard.
+#[ic_cdk::update(name = "<event horizon internal> supervised_poll", hidden = true)]
+async fn supervised_poll() {
+    if ic_cdk::api::msg_caller() != ic_cdk::api::canister_self() {
+        ic_cdk::trap("internal poll requires the canister caller");
+    }
+    polling::run_poll().await;
+}
+
 async fn run_poll_timer() {
     POLL_TIMER.with_borrow_mut(|slot| {
         slot.take();
@@ -361,14 +372,34 @@ async fn run_poll_timer() {
         return;
     }
     let trap_after_await = take_debug_post_await_trap(Lane::Poll);
-    polling::run_poll().await;
+    // Guaranteed reply to a self-call: the owner never starts another scan
+    // while a delayed child can still publish an older continuation.
+    let result = ic_cdk::call::Call::unbounded_wait(
+        ic_cdk::api::canister_self(),
+        "<event horizon internal> supervised_poll",
+    )
+    .await;
+    if let Err(error) = result {
+        ic_cdk::println!("POLL_EXECUTION_INTERRUPTED {error}");
+        polling::recover_interrupted_legacy_attempt();
+        POLL_WAKE_PENDING.set(false);
+        let delay = Duration::from_secs(config::RESERVE_RECHECK_SECONDS);
+        POLL_RETRY_AT.set(ic_cdk::api::time().saturating_add(delay.as_nanos() as u64));
+        schedule_poll(delay);
+        guard.finish();
+        return;
+    }
     maybe_debug_trap_after_await(trap_after_await, "poll");
     schedule_next_poll(refresh_polling_mode());
     guard.finish();
 }
 
 fn schedule_poll(delay: Duration) {
-    let due = ic_cdk::api::time().saturating_add(delay.as_nanos() as u64);
+    let now = ic_cdk::api::time();
+    let due = now
+        .saturating_add(delay.as_nanos() as u64)
+        .max(POLL_RETRY_AT.get());
+    let delay = Duration::from_nanos(due - now);
     if POLL_WAKE_PENDING.with(Cell::get)
         && POLL_TIMER.with_borrow(|slot| slot.is_some_and(|(_, previous)| previous <= due))
     {
