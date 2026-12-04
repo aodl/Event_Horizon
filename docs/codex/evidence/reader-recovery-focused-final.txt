@@ -1,0 +1,58 @@
+
+running 1 test
+2026-12-03T17:40:16.528659Z  INFO pocket_ic_server: The PocketIC server is listening on port 43943
+2021-05-06 19:17:10.000000021 UTC: [Canister xu6vt-ul777-77777-aaacq-cai] HEALTH day=18753 observed_ledger=xp3jw-ot777-77777-aaaaa-cai reader=icp_legacy symbol=pending neuron_support=none mode=ReserveProtection liquid_cycles=199831207239948 observed_cursor=0 admission_cursor=0 watched_accounts=0 global_subscribers=0 pricing_initialized=false
+2021-05-06 19:17:10.000000023 UTC: [Canister xu6vt-ul777-77777-aaacq-cai] CONFIG observed_ledger=xp3jw-ot777-77777-aaaaa-cai symbol=ICP decimals=8 icrc2_transfer_from=true neuron_governance=rrkah-fqaaa-aaaaa-aaaaq-cai
+2021-05-06 19:17:10.000000035 UTC: [Canister xu6vt-ul777-77777-aaacq-cai] POLL_MODE_CHANGE from=ReserveProtection to=Economy liquid_cycles=2000000000000
+2021-05-06 19:17:10.000000055 UTC: [Canister xu6vt-ul777-77777-aaacq-cai] [ic-cdk-timers] timer failed (code 5): IC0503: Error from Canister xu6vt-ul777-77777-aaacq-cai: Canister called `ic0.trap` with message: 'debug trap in supervising poll rejection callback'.
+Consider gracefully handling failures from this canister or altering the canister to handle exceptions. See documentation: https://docs.internetcomputer.org/references/execution-errors#trapped-explicitly
+2021-05-06 20:17:11.000000055 UTC: [Canister xu6vt-ul777-77777-aaacq-cai] POLL_SUPERVISOR_STALLED generation=2
+test tests::orphaned_durable_poll_generation_is_retired_without_an_external_wake ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 164 filtered out; finished in 27.09s
+
+
+running 1 test
+2026-12-03T17:40:43.727212Z  INFO pocket_ic_server: The PocketIC server is listening on port 43879
+2021-05-06 19:17:10.000000021 UTC: [Canister xu6vt-ul777-77777-aaacq-cai] HEALTH day=18753 observed_ledger=xp3jw-ot777-77777-aaaaa-cai reader=icp_legacy symbol=pending neuron_support=none mode=ReserveProtection liquid_cycles=199831207239948 observed_cursor=0 admission_cursor=0 watched_accounts=0 global_subscribers=0 pricing_initialized=false
+2021-05-06 19:17:10.000000022 UTC: [Canister xu6vt-ul777-77777-aaacq-cai] CONFIG observed_ledger=xp3jw-ot777-77777-aaaaa-cai symbol=ICP decimals=8 icrc2_transfer_from=true neuron_governance=rrkah-fqaaa-aaaaa-aaaaq-cai
+2021-05-06 19:17:10.000000030 UTC: [Canister xu6vt-ul777-77777-aaacq-cai] POLL_MODE_CHANGE from=ReserveProtection to=Economy liquid_cycles=2000000000000
+2021-05-06 19:17:10.000000051 UTC: [Canister xu6vt-ul777-77777-aaacq-cai] [ic-cdk-timers] timer failed (code 5): IC0522: Error from Canister xu6vt-ul777-77777-aaacq-cai: Canister exceeded the limit of 40000000000 instructions for single message execution..
+Try optimizing this method to consume fewer instructions or split the work across multiple messages. See documentation: https://docs.internetcomputer.org/references/execution-errors#instruction-limit-exceeded
+2021-05-06 20:17:11.000000071 UTC: [Canister xu6vt-ul777-77777-aaacq-cai] [ic-cdk-timers] timer failed (code 5): IC0522: Error from Canister xu6vt-ul777-77777-aaacq-cai: Canister exceeded the limit of 40000000000 instructions for single message execution..
+Try optimizing this method to consume fewer instructions or split the work across multiple messages. See documentation: https://docs.internetcomputer.org/references/execution-errors#instruction-limit-exceeded
+test tests::persistent_cleanup_fault_retries_with_bounded_scratch_and_later_recovers ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 164 filtered out; finished in 55.34s
+
+
+running 1 test
+2026-12-03T17:41:38.987433Z  INFO pocket_ic_server: The PocketIC server is listening on port 46119
+2021-05-06 19:17:10.000000021 UTC: [Canister xu6vt-ul777-77777-aaacq-cai] HEALTH day=18753 observed_ledger=xp3jw-ot777-77777-aaaaa-cai reader=icp_legacy symbol=pending neuron_support=none mode=ReserveProtection liquid_cycles=199831207239948 observed_cursor=0 admission_cursor=0 watched_accounts=0 global_subscribers=0 pricing_initialized=false
+2021-05-06 19:17:10.000000023 UTC: [Canister xu6vt-ul777-77777-aaacq-cai] CONFIG observed_ledger=xp3jw-ot777-77777-aaaaa-cai symbol=ICP decimals=8 icrc2_transfer_from=true neuron_governance=rrkah-fqaaa-aaaaa-aaaaq-cai
+2021-05-06 19:17:10.000000028 UTC: [Canister xu6vt-ul777-77777-aaacq-cai] POLL_MODE_CHANGE from=ReserveProtection to=Economy liquid_cycles=2000000000000
+2021-05-06 19:17:10.000000048 UTC: [Canister xu6vt-ul777-77777-aaacq-cai] POLL_EXECUTION_INTERRUPTED call rejected: 5 - IC0522: Error from Canister xu6vt-ul777-77777-aaacq-cai: Canister exceeded the limit of 40000000000 instructions for single message execution..
+Try optimizing this method to consume fewer instructions or split the work across multiple messages. See documentation: https://docs.internetcomputer.org/references/execution-errors#instruction-limit-exceeded
+2021-05-06 19:17:10.000000048 UTC: [Canister xu6vt-ul777-77777-aaacq-cai] READER_ATTEMPT_INTERRUPTED stream=SharedIcp cursor=0 attempted=1 retry_limit=1
+test tests::repeated_size_one_exhaustion_never_spins_or_advances_the_cursor has been running for over 60 seconds
+2021-05-06 20:17:11.000000068 UTC: [Canister xu6vt-ul777-77777-aaacq-cai] POLL_EXECUTION_INTERRUPTED call rejected: 5 - IC0522: Error from Canister xu6vt-ul777-77777-aaacq-cai: Canister exceeded the limit of 40000000000 instructions for single message execution..
+Try optimizing this method to consume fewer instructions or split the work across multiple messages. See documentation: https://docs.internetcomputer.org/references/execution-errors#instruction-limit-exceeded
+2021-05-06 20:17:11.000000068 UTC: [Canister xu6vt-ul777-77777-aaacq-cai] READER_ATTEMPT_INTERRUPTED stream=SharedIcp cursor=0 attempted=1 retry_limit=1
+test tests::repeated_size_one_exhaustion_never_spins_or_advances_the_cursor ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 164 filtered out; finished in 63.43s
+
+
+running 1 test
+2026-12-03T17:42:42.724589Z  INFO pocket_ic_server: The PocketIC server is listening on port 44171
+2021-05-06 19:17:10.000000025 UTC: [Canister x556p-cd777-77777-aaada-cai] HEALTH day=18753 observed_ledger=xi2pc-dl777-77777-aaaaq-cai reader=icrc3 symbol=pending neuron_support=none mode=ReserveProtection liquid_cycles=199831207241067 observed_cursor=0 admission_cursor=0 watched_accounts=0 global_subscribers=0 pricing_initialized=false
+2021-05-06 19:17:10.000000026 UTC: [Canister x556p-cd777-77777-aaada-cai] CONFIG observed_ledger=xi2pc-dl777-77777-aaaaq-cai symbol=IO decimals=8 icrc2_transfer_from=true neuron_governance=none
+large_nat: appending replacement blocks
+large_nat: polling replacement blocks
+large_nat: appending 40,000-byte amount
+large_nat: polling 40,000-byte amount
+2021-05-06 19:17:10.000000045 UTC: [Canister x556p-cd777-77777-aaada-cai] SCRATCH_DELETE_INSTRUCTIONS delta=7289640 execution_total=7290212
+SCRATCH_DELETE_INSTRUCTIONS delta=7289640 execution_total=7290212
+test tests::large_generic_nat_replacement_and_notification_do_not_strand_cursor ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 164 filtered out; finished in 21.58s

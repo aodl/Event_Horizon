@@ -362,9 +362,19 @@ polling=(root/'canisters/event-horizon/src/polling.rs').read_text()
 assert 'SubscriptionDeclaration::Range' in polling
 assert 'BTreeMap<Principal, MatchState>' in polling
 legacy_page = polling[polling.index('async fn legacy_page'):polling.index('async fn scan_legacy')]
-# Global eligibility/order is protected by installed-Wasm admission-in-first/last
-# block regressions, rather than forcing eager traversal at a source location.
-assert 'SharedGlobalOrder' in polling and 'last_processed > admitted_at' in polling
+# The shared reader excludes only a genuinely new global declaration on its
+# final processed block. Existing/repeated globals remain eligible; the
+# generic reader snapshots membership before its separate admission scan.
+assert 'id == boundary - 1' in legacy_page
+assert '!state::has_global_subscriber(*subscriber)' in legacy_page
+assert 'mark_global_members_bounded(generation, final_new_global).await?' in polling
+assert 'state::global_page(after, 16)' in polling
+assert 'if activity && mark_global_members_bounded(generation, None).await.is_err()' in polling
+assert 'page_length(at, None, recovery::read().icrc_limit)' in polling
+assert 'blocks.len() > config::LEDGER_PAGE_SIZE as usize' in polling
+scratch=(root/'canisters/event-horizon/src/scratch.rs').read_text()
+assert 'const MAX_TARGETS: u16 = 256' in scratch
+assert 'for global_phase in [true, false]' in polling
 assert 'MAX_SPECIFIC_TARGETS_PER_POKE: usize = 256' in polling
 assert 'BTreeMap<(Principal, WatchTarget), TargetMatch>' in polling
 for field in ['first_block_index: m.first_block_index', 'max_amount: m.max_amount']:
@@ -387,7 +397,8 @@ assert 'read_blocks(callback.canister_id, &callback.method, start, length)' in i
 assert 'Call::bounded_wait(ledger, method)' in icrc_client
 assert 'RESERVE_PROTECTION_CYCLES.saturating_add(call.get_cost())' in icrc_client
 mock_icp=(root/'tests/mocks/mock-icp-ledger/src/lib.rs').read_text()
-assert '#[cfg(all(feature = "generic_icrc3", not(feature = "interleaving_gate")))]\n#[ic_cdk::query]\nfn icrc3_get_blocks' in mock_icp
+assert '#[cfg(all(feature = "generic_icrc3", not(feature = "interleaving_gate")))]\n#[ic_cdk::query(manual_reply = true)]\nfn icrc3_get_blocks' in mock_icp
+assert 'ic_cdk::api::msg_reply(candid::encode_one(icrc3_blocks_response(args)).unwrap())' in mock_icp
 assert 'default = ["generic_icrc3"]' in (root/'tests/mocks/mock-icrc3-ledger/Cargo.toml').read_text()
 assert 'Call::bounded_wait(ledger, "icrc1_balance_of")' in ledger
 assert 'Call::bounded_wait(ledger, "icrc1_fee")' in ledger
@@ -521,7 +532,9 @@ assert 'struct LaneGuard' in scheduler
 assert 'impl Drop for LaneGuard' in scheduler
 assert 'config::RESERVE_RECHECK_SECONDS' in scheduler
 assert 'refresh_polling_mode() == PollingMode::ReserveProtection' in scheduler
-assert 'polling::run_poll().await' in scheduler
+assert 'polling::run_poll(generation).await' in scheduler
+assert 'recovery::active(generation)' in scheduler
+assert 'ic_cdk::api::msg_caller() != ic_cdk::api::canister_self()' in scheduler
 
 # Rust remains executable truth; this only prevents the primary operator document from
 # silently losing the reviewed cadence table and its hysteresis thresholds.

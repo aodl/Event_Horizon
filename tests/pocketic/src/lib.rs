@@ -52,6 +52,12 @@ mod tests {
                     .with_context(|| format!("test backend {}", PathBuf::from(path).display()));
             }
         }
+        if package == "mock-historian" {
+            if let Some(path) = std::env::var_os("EH_TEST_HISTORIAN_GATE_WASM") {
+                return std::fs::read(&path)
+                    .with_context(|| format!("historian gate {}", PathBuf::from(path).display()));
+            }
+        }
         if package.starts_with("mock-") && features != Some("interleaving_gate") {
             if let Some(directory) = std::env::var_os("EH_OPT_MOCK_DIR") {
                 let path =
@@ -3417,6 +3423,79 @@ mod tests {
     }
 
     #[test]
+    #[ignore = "replicated ICRC-3 replies with large arbitrary-precision amounts"]
+    fn large_generic_nat_replacement_and_notification_do_not_strand_cursor() -> Result<()> {
+        let env = Env::new_two_ledgers()?;
+        env.poll()?;
+        env.admit(7, None, 1_000_000_000)?;
+        let source = account_id(Principal::from_slice(&[9]), [0; 32]);
+        let target = account_id(env.subscriber, numbered(7));
+        // Two real replicated fixture blocks exercise decode, comparison,
+        // stable replacement, dispatch encoding, and later cleanup.
+        let smaller = candid::Nat(candid::Nat::from(1u8).0 << (8 * 16_000));
+        let larger = candid::Nat(candid::Nat::from(1u8).0 << (8 * 32_000));
+        println!("large_nat: appending replacement blocks");
+        let first = env.append_observed_nat(source.clone(), target.clone(), smaller)?;
+        let second = env.append_observed_nat(source.clone(), target.clone(), larger.clone())?;
+        println!("large_nat: polling replacement blocks");
+        env.poll()?;
+        assert_eq!(env.state()?.observed_next_block, second + 1);
+        env.wait_for_matches(&[PokeMatch {
+            subject: env.subscriber,
+            target: WatchTarget::Subaccount(7),
+            first_block_index: first,
+            max_amount: larger,
+        }])?;
+
+        let huge = candid::Nat(candid::Nat::from(1u8).0 << (8 * 40_000));
+        println!("large_nat: appending 40,000-byte amount");
+        let large_block = env.append_observed_nat(source, target, huge.clone())?;
+        let before = env.subscriber_observation()?.pokes;
+        println!("large_nat: polling 40,000-byte amount");
+        env.poll()?;
+        assert_eq!(
+            env.state()?.observed_next_block,
+            large_block + 1,
+            "logs={}",
+            env.public_logs()?
+        );
+        env.wait_for_pokes(before + 1)?;
+        assert_eq!(
+            query::<_, Vec<PokeMatch>>(&env.pic, env.subscriber, "debug_last_matches", ())?,
+            vec![PokeMatch {
+                subject: env.subscriber,
+                target: WatchTarget::Subaccount(7),
+                first_block_index: large_block,
+                max_amount: huge,
+            }]
+        );
+        update::<_, bool>(
+            &env.pic,
+            env.event_horizon,
+            "debug_delete_one_scratch_entry",
+            (),
+        )?;
+        let logs = env.public_logs()?;
+        assert!(logs.contains("SCRATCH_DELETE_INSTRUCTIONS"));
+        println!(
+            "{}",
+            logs.lines()
+                .filter(|line| line.contains("SCRATCH_DELETE_INSTRUCTIONS"))
+                .next_back()
+                .unwrap()
+        );
+        env.append_observed(
+            account_id(Principal::from_slice(&[9]), [0; 32]),
+            account_id(Principal::from_slice(&[8]), [0; 32]),
+            1,
+            None,
+        )?;
+        env.poll()?; // Delete the large scratch value before the next scan.
+        assert_eq!(env.state()?.observed_next_block, large_block + 2);
+        Ok(())
+    }
+
+    #[test]
     #[ignore = "builds wasm and runs PocketIC"]
     fn outbound_poke_retains_first_256_specific_targets() -> Result<()> {
         let env = Env::new()?;
@@ -4649,6 +4728,305 @@ mod tests {
     }
 
     #[test]
+    #[ignore = "builds debug Wasm and measures a maximum declaration over a populated stable map"]
+    fn maximum_range_publication_with_8192_existing_relations() -> Result<()> {
+        let env = Env::new()?;
+        env.price_once()?;
+        env.poll()?;
+        env.seed_subscribers("specific", 8192)?;
+        let before = env.pic.cycle_balance(env.event_horizon);
+        let status_before = env
+            .pic
+            .canister_status(env.event_horizon, None)
+            .map_err(|error| anyhow!("status before populated admission: {error:?}"))?;
+        env.admit_range(0, 255, None, 2_000_000_000)?;
+        let status_after = env
+            .pic
+            .canister_status(env.event_horizon, None)
+            .map_err(|error| anyhow!("status after populated admission: {error:?}"))?;
+        assert_eq!(env.state()?.subscriptions, 8192 + 256);
+        assert!(env.subscription(0)?.is_some());
+        assert!(env.subscription(255)?.is_some());
+        let logs = env.public_logs()?;
+        assert!(
+            logs.contains("ADMISSION_COMMIT_INSTRUCTIONS relations=256"),
+            "{logs}"
+        );
+        println!(
+            "populated_maximum_range cycles_consumed={} stable_before={} stable_after={} logs={logs}",
+            before.saturating_sub(env.pic.cycle_balance(env.event_horizon)),
+            status_before.memory_metrics.stable_memory_size,
+            status_after.memory_metrics.stable_memory_size,
+        );
+        Ok(())
+    }
+
+    #[test]
+    #[ignore = "checks PocketIC rollback of a one-way send in a trapping dispatch message"]
+    fn trapped_dispatch_rolls_back_its_message_cursor_and_unsent_hint() -> Result<()> {
+        let env = Env::new()?;
+        env.price_once()?;
+        env.poll()?;
+        env.admit(7, None, 2_000_000_000)?;
+        let before = env.state()?.observed_next_block;
+        let block = env.append(
+            account_id(Principal::from_slice(&[9]), [0; 32]),
+            account_id(env.subscriber, numbered(7)),
+            10,
+            None,
+        )?;
+        assert_eq!(block, before);
+        update::<_, ()>(&env.pic, env.event_horizon, "debug_trap_dispatch_once", ())?;
+        assert!(env.poll().is_err());
+        for _ in 0..10 {
+            env.pic.tick();
+        }
+        // The block and the attempted one-way send were in the same callback
+        // execution. Both roll back; the earlier admitted cursor survives.
+        assert_eq!(env.state()?.observed_next_block, before);
+        assert_eq!(env.subscriber_observation()?.pokes, 0);
+        Ok(())
+    }
+
+    #[test]
+    #[ignore = "genuinely exhausts a generic ICRC-3 reply callback and recovers at 128"]
+    fn generic_icrc_instruction_exhaustion_reduces_request_without_changing_256_validation_ceiling(
+    ) -> Result<()> {
+        let env = Env::new_two_ledgers_for_capacity()?;
+        env.poll()?;
+        env.append_observed_batch(DebugBatchKind::Irrelevant, 256)?;
+        env.pic
+            .update_call(
+                env.event_horizon,
+                Principal::anonymous(),
+                "debug_exhaust_icrc_at",
+                candid::encode_args((0u64, 256u64))?,
+            )
+            .map_err(|error| anyhow!("arm ICRC-3 exhaustion: {error:?}"))?;
+        env.set_scheduler_liquid_cycles_override(Some(2_000_000_000_000))?;
+        update::<_, ()>(&env.pic, env.event_horizon, "debug_start_schedulers", ())?;
+        for _ in 0..30 {
+            env.pic.tick();
+            if env.public_logs()?.contains("attempted=256 retry_limit=128") {
+                break;
+            }
+        }
+        let logs = env.public_logs()?;
+        assert!(logs.contains("IC0522"), "{logs}");
+        assert!(logs.contains("attempted=256 retry_limit=128"), "{logs}");
+        println!(
+            "generic_reader_recovery={}",
+            logs.lines()
+                .filter(
+                    |line| line.contains("IC0522") || line.contains("READER_ATTEMPT_INTERRUPTED")
+                )
+                .collect::<Vec<_>>()
+                .join(" | ")
+        );
+        assert_eq!(env.state()?.observed_next_block, 0);
+        env.pic.advance_time(std::time::Duration::from_secs(3_601));
+        for _ in 0..40 {
+            env.pic.tick();
+            if env.state()?.observed_next_block == 256 {
+                break;
+            }
+        }
+        assert_eq!(env.state()?.observed_next_block, 256);
+        Ok(())
+    }
+
+    #[test]
+    #[ignore = "genuinely exhausts the second watcher continuation after first scratch writes commit"]
+    fn watcher_continuation_instruction_exhaustion_discards_old_scratch() -> Result<()> {
+        #[derive(CandidType)]
+        struct Seed {
+            subject: Principal,
+            start: u64,
+            count: u64,
+        }
+        let env = Env::new()?;
+        env.poll()?;
+        update::<_, ()>(
+            &env.pic,
+            env.event_horizon,
+            "debug_seed_external",
+            Seed {
+                subject: env.subscriber,
+                start: 0,
+                count: 128,
+            },
+        )?;
+        let first = env.append(
+            account_id(Principal::from_slice(&[91, 1]), [0; 32]),
+            account_id(env.subscriber, numbered(7)),
+            20,
+            None,
+        )?;
+        update::<_, ()>(
+            &env.pic,
+            env.event_horizon,
+            "debug_exhaust_watcher_continuation",
+            (),
+        )?;
+        env.set_scheduler_liquid_cycles_override(Some(2_000_000_000_000))?;
+        update::<_, ()>(&env.pic, env.event_horizon, "debug_start_schedulers", ())?;
+        for _ in 0..40 {
+            env.pic.tick();
+            if env.public_logs()?.contains("attempted=512 retry_limit=256") {
+                break;
+            }
+        }
+        let logs = env.public_logs()?;
+        assert!(logs.contains("IC0522"), "{logs}");
+        assert!(logs.contains("attempted=512 retry_limit=256"), "{logs}");
+        assert_eq!(env.state()?.observed_next_block, first);
+        assert_eq!(env.poke_counts()?[0], 0);
+        env.pic.advance_time(std::time::Duration::from_secs(3_601));
+        for _ in 0..60 {
+            env.pic.tick();
+            if env.state()?.observed_next_block == first + 1 {
+                break;
+            }
+        }
+        assert_eq!(env.state()?.observed_next_block, first + 1);
+        assert_eq!(env.poke_counts()?[0], 128);
+        println!(
+            "watcher_continuation_recovery={}",
+            logs.lines()
+                .filter(
+                    |line| line.contains("IC0522") || line.contains("READER_ATTEMPT_INTERRUPTED")
+                )
+                .collect::<Vec<_>>()
+                .join(" | ")
+        );
+        Ok(())
+    }
+
+    #[test]
+    #[ignore = "genuinely exhausts a bounded scratch cleanup timer and checks autonomous recovery"]
+    fn scratch_cleanup_instruction_exhaustion_recovers_without_replaying_notifications(
+    ) -> Result<()> {
+        let env = Env::new()?;
+        env.poll()?;
+        env.admit(7, None, 10 * ICP_E8S)?;
+        let first = env.append(
+            account_id(Principal::from_slice(&[91, 1]), [0; 32]),
+            account_id(env.subscriber, numbered(7)),
+            20,
+            None,
+        )?;
+        env.poll()?;
+        env.wait_for_subscriber("first completed poll", |value| value.pokes == 1)?;
+        assert_eq!(env.state()?.observed_next_block, first + 1);
+        update::<_, ()>(
+            &env.pic,
+            env.event_horizon,
+            "debug_exhaust_cleanup_once",
+            (),
+        )?;
+        env.set_scheduler_liquid_cycles_override(Some(2_000_000_000_000))?;
+        update::<_, ()>(&env.pic, env.event_horizon, "debug_start_schedulers", ())?;
+        for _ in 0..30 {
+            env.pic.tick();
+            if env.public_logs()?.contains("IC0522") {
+                break;
+            }
+        }
+        let logs = env.public_logs()?;
+        assert!(logs.contains("IC0522"), "{logs}");
+        assert_eq!(env.state()?.observed_next_block, first + 1);
+        assert_eq!(env.subscriber_observation()?.pokes, 1);
+        let next = env.append(
+            account_id(Principal::from_slice(&[91, 1]), [0; 32]),
+            account_id(env.subscriber, numbered(7)),
+            30,
+            None,
+        )?;
+        env.pic.advance_time(std::time::Duration::from_secs(3_601));
+        for _ in 0..60 {
+            env.pic.tick();
+            if env.state()?.observed_next_block == next + 1 {
+                break;
+            }
+        }
+        assert_eq!(
+            env.state()?.observed_next_block,
+            next + 1,
+            "lane={:?} counts={:?} logs={}",
+            env.scheduler_lane_state("poll")?,
+            env.scheduler_lane_counts("poll")?,
+            env.public_logs()?
+        );
+        env.wait_for_subscriber("next completed poll", |value| value.pokes == 2)?;
+        Ok(())
+    }
+
+    #[test]
+    #[ignore = "repeats genuine cleanup instruction exhaustion without growing scratch"]
+    fn persistent_cleanup_fault_retries_with_bounded_scratch_and_later_recovers() -> Result<()> {
+        let env = Env::new()?;
+        env.poll()?;
+        env.admit(7, None, 10 * ICP_E8S)?;
+        let first = env.append(
+            account_id(Principal::from_slice(&[91, 1]), [0; 32]),
+            account_id(env.subscriber, numbered(7)),
+            20,
+            None,
+        )?;
+        env.poll()?;
+        env.wait_for_subscriber("initial notification", |value| value.pokes == 1)?;
+        let scratch: Vec<u64> = query(&env.pic, env.event_horizon, "debug_scratch_counts", ())?;
+        assert_eq!(scratch, vec![1, 1]);
+        update::<_, ()>(
+            &env.pic,
+            env.event_horizon,
+            "debug_exhaust_cleanup_for",
+            7_205u64,
+        )?;
+        env.set_scheduler_liquid_cycles_override(Some(2_000_000_000_000))?;
+        update::<_, ()>(&env.pic, env.event_horizon, "debug_start_schedulers", ())?;
+        for failures in 1..=2 {
+            for _ in 0..40 {
+                env.pic.tick();
+                if env.public_logs()?.matches("IC0522").count() >= failures {
+                    break;
+                }
+            }
+            assert!(env.public_logs()?.matches("IC0522").count() >= failures);
+            assert_eq!(env.state()?.observed_next_block, first + 1);
+            assert_eq!(
+                query::<_, Vec<u64>>(&env.pic, env.event_horizon, "debug_scratch_counts", ())?,
+                scratch
+            );
+            if failures == 1 {
+                env.pic.advance_time(std::time::Duration::from_secs(3_601));
+            }
+        }
+        update::<_, ()>(
+            &env.pic,
+            env.event_horizon,
+            "debug_exhaust_cleanup_for",
+            0u64,
+        )?;
+        let next = env.append(
+            account_id(Principal::from_slice(&[91, 1]), [0; 32]),
+            account_id(env.subscriber, numbered(7)),
+            30,
+            None,
+        )?;
+        env.pic.advance_time(std::time::Duration::from_secs(3_601));
+        for _ in 0..60 {
+            env.pic.tick();
+            if env.state()?.observed_next_block == next + 1 {
+                break;
+            }
+        }
+        assert_eq!(env.state()?.observed_next_block, next + 1);
+        env.wait_for_subscriber("post-cleanup notification", |value| value.pokes == 2)?;
+        Ok(())
+    }
+
+    #[test]
     #[ignore = "builds wasm and runs PocketIC"]
     fn capacity_global_fanout_256_and_1024_records() -> Result<()> {
         for subscribers in [256u64, 1_024] {
@@ -4813,6 +5191,93 @@ mod tests {
         }])?;
         assert_eq!(env.state()?.observed_next_block, 1);
         println!("capacity_nat decimal_digits=2048 confirmed_mock_delivery=true");
+        Ok(())
+    }
+
+    #[test]
+    #[ignore = "uses a pre-encoded replicated ICRC-3 reply to isolate backend Nat work"]
+    fn preencoded_large_nat_reply_reaches_backend_without_mock_encoding_cost() -> Result<()> {
+        #[derive(CandidType)]
+        struct Request {
+            start: candid::Nat,
+            length: candid::Nat,
+        }
+        let bytes: usize = std::env::var("EH_NAT_REPLY_BYTES")
+            .ok()
+            .and_then(|value| value.parse().ok())
+            .unwrap_or(64_000);
+        assert!((1..=1_900_000).contains(&bytes));
+        let env = Env::new_two_ledgers_for_capacity()?;
+        env.poll()?;
+        let watched = std::env::var_os("EH_NAT_NO_WATCHERS").is_none();
+        if watched {
+            env.admit(512, None, 1_000_000_000)?;
+        }
+        let marker = candid::Nat::from(123_456_789_123_456_789_123_456_789u128);
+        let index = env.append_observed_nat(
+            account_id(Principal::from_slice(&[9]), [0; 32]),
+            account_id(env.subscriber, numbered(512)),
+            marker.clone(),
+        )?;
+        let raw = env
+            .pic
+            .query_call(
+                env.observed_ledger,
+                Principal::anonymous(),
+                "icrc3_get_blocks",
+                encode_one(vec![Request {
+                    start: index.into(),
+                    length: 1u8.into(),
+                }])?,
+            )
+            .map_err(|error| anyhow!("get encoded fixture: {error:?}"))?;
+        let mut marker_bytes = Vec::new();
+        marker.encode(&mut marker_bytes)?;
+        let positions: Vec<_> = raw
+            .windows(marker_bytes.len())
+            .enumerate()
+            .filter_map(|(at, window)| (window == marker_bytes).then_some(at))
+            .collect();
+        assert_eq!(
+            positions.len(),
+            1,
+            "Nat marker must be unique in the encoded reply"
+        );
+        let mut reply = raw;
+        let mut large = vec![0x80; bytes - 1];
+        large.push(0x01); // Minimal LEB128 for 2^(7*(bytes-1)).
+        reply.splice(positions[0]..positions[0] + marker_bytes.len(), large);
+        assert!(reply.len() < 2_000_000);
+        update::<_, ()>(
+            &env.pic,
+            env.observed_ledger,
+            "debug_set_raw_icrc_reply",
+            Some(reply),
+        )?;
+        let before = env.pic.cycle_balance(env.event_horizon);
+        let outcome = env.poll();
+        let state = env.state()?;
+        println!(
+            "preencoded_nat_bytes={bytes} observed_cursor={} expected_cursor={} backend_cycle_delta={} poll_outcome={}",
+            state.observed_next_block,
+            index + 1,
+            before.saturating_sub(env.pic.cycle_balance(env.event_horizon)),
+            if outcome.is_ok() { "ok" } else { "error" }
+        );
+        outcome?;
+        assert_eq!(state.observed_next_block, index + 1);
+        // Larger results are checked for cursor progress; querying the full
+        // receiver payload through PocketIC can exhaust the simulator host.
+        if watched && bytes <= 512_000 {
+            let mut exact_amount = candid::Nat::from(1u8);
+            exact_amount.0 <<= 7 * (bytes - 1);
+            env.wait_for_matches(&[PokeMatch {
+                subject: env.subscriber,
+                target: WatchTarget::Subaccount(512),
+                first_block_index: index,
+                max_amount: exact_amount,
+            }])?;
+        }
         Ok(())
     }
 

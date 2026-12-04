@@ -156,6 +156,63 @@ fn threshold_reduction_invalidates_old_high_water() {
         11
     );
 }
+
+#[test]
+fn stable_scratch_matches_independent_oracle_across_batch_boundaries() {
+    for (generation, batch) in [(9101, 1), (9102, 7), (9103, 32)] {
+        std::thread::spawn(move || {
+            let watchers = (0..280)
+                .map(|n| {
+                    let mut relation = relation(n, 10 + n % 3, (n % 4) * 10);
+                    relation.subscription.subscriber = p(1 + n % 2);
+                    relation
+                })
+                .collect::<Vec<_>>();
+            let mut expected = Vec::new();
+            for step in 0..24u64 {
+                let amount = if step % 5 == 0 {
+                    Nat(Nat::from(1u8).0 << 512usize)
+                } else {
+                    Nat::from((step * 13) % 80)
+                };
+                let index = 1000 + step;
+                reference(&mut expected, &watchers, index, &amount);
+                for page in watchers.chunks(batch) {
+                    for watcher in page {
+                        if watcher.subscription.matches(&amount) {
+                            crate::scratch::record(
+                                generation,
+                                watcher.subscription.subscriber,
+                                watcher.subject,
+                                watcher.subscription.target,
+                                index,
+                                &amount,
+                            );
+                        }
+                    }
+                }
+            }
+            let mut actual = BTreeMap::new();
+            for (subscriber, _, _, _) in crate::scratch::recipient_page(generation, None, 8) {
+                let mut matches = MatchState::default();
+                for entry in crate::scratch::target_page(generation, subscriber) {
+                    matches.subs.insert(
+                        (entry.subject, entry.target),
+                        TargetMatch {
+                            first_block_index: entry.first_block_index,
+                            max_amount: entry.max_amount,
+                        },
+                    );
+                }
+                actual.insert(subscriber, matches);
+            }
+            check(&expected, &actual, generation, batch);
+            while !crate::scratch::clear_batch(8) {}
+        })
+        .join()
+        .unwrap();
+    }
+}
 #[test]
 fn equal_transfers_walk_1024_watchers_once_and_empty_sets_keep_no_nat() {
     let mut cache = CachedInterests::new(
@@ -186,86 +243,43 @@ fn equal_transfers_walk_1024_watchers_once_and_empty_sets_keep_no_nat() {
 }
 
 #[test]
-fn unresolved_prefixes_do_not_walk_globals_and_the_snapshot_is_once() {
+fn final_global_membership_pages_without_a_prescan_snapshot() {
     for count in [0, 256, 1024] {
         std::thread::spawn(move || {
-            fn ready<F: std::future::Future>(f: F) -> F::Output {
-                let mut f = std::pin::pin!(f);
-                match f
-                    .as_mut()
-                    .poll(&mut std::task::Context::from_waker(std::task::Waker::noop()))
-                {
-                    std::task::Poll::Ready(v) => v,
-                    std::task::Poll::Pending => {
-                        panic!("unexpected external call in no-memo fixture")
-                    }
-                }
-            }
-            state::modify_metadata(|m| {
-                m.admission_bootstrapped = true;
-                m.observed_bootstrapped = true;
-            });
             for n in 0..count {
                 state::put_global_subscriber(p(n + 10));
             }
-            let mut order = SharedGlobalOrder {
-                existing: None,
-                admitted_at: BTreeMap::new(),
-                last_processed: None,
-            };
-            let mut context = AdmissionContext {
-                runtime: config::RuntimeConfig::production(p(8), None),
-                own_id: p(9),
-                decimals: 8,
-                accounts: None,
-                relations: None,
-            };
-            let mut out = BTreeMap::new();
-            let empty = icp_ledger::QueryBlocksResponse {
-                chain_length: 1,
-                blocks: vec![],
-                first_block_index: u64::MAX,
-                archived_blocks: vec![],
-            };
-            assert!(ready(legacy_prefix(empty, &(0..1))).is_err());
-            assert_eq!(state::test_global_visits(), 0);
-            assert!(order.existing.is_none());
-            for index in 0..2 {
-                let response = icp_ledger::QueryBlocksResponse {
-                    chain_length: index + 1,
-                    first_block_index: index,
-                    archived_blocks: vec![],
-                    blocks: vec![icp_ledger::Block {
-                        parent_hash: None,
-                        timestamp: icp_ledger::TimeStamp { timestamp_nanos: 0 },
-                        transaction: icp_ledger::Transaction {
-                            memo: 0,
-                            icrc1_memo: None,
-                            operation: None,
-                            created_at_time: icp_ledger::TimeStamp { timestamp_nanos: 0 },
-                        },
-                    }],
-                };
-                assert_eq!(
-                    ready(legacy_page(
-                        response,
-                        Stream::Shared,
-                        index..index + 1,
-                        &mut context,
-                        &mut out,
-                        Some(&mut order)
-                    ))
-                    .unwrap(),
-                    index + 1
-                );
-                assert_eq!(state::test_global_visits(), count);
-                assert_eq!(state::global_subscription_count(), count);
-                assert_eq!(
-                    state::test_global_visits(),
-                    count,
-                    "count must not enumerate"
-                );
+            let mut actual = Vec::new();
+            let mut after = None;
+            loop {
+                let page = state::global_page(after, 16);
+                if page.is_empty() {
+                    break;
+                }
+                after = page.last().copied();
+                actual.extend(page);
             }
+            let mut expected = (0..count).map(|n| p(n + 10)).collect::<Vec<_>>();
+            expected.sort();
+            assert_eq!(actual, expected);
+            assert_eq!(state::global_subscription_count(), count);
+
+            // A genuinely new final-block admission is visible in the stable
+            // registry but must not receive this completed poll's global hint.
+            let final_new = p(10_000);
+            assert!(!state::has_global_subscriber(final_new));
+            state::put_global_subscriber(final_new);
+            let mut hinted = Vec::new();
+            let mut after = None;
+            loop {
+                let page = state::global_page(after, 16);
+                if page.is_empty() {
+                    break;
+                }
+                after = page.last().copied();
+                hinted.extend(page.into_iter().filter(|principal| *principal != final_new));
+            }
+            assert_eq!(hinted, expected);
         })
         .join()
         .unwrap();

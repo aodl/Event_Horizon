@@ -1,0 +1,19 @@
+PocketIC watcher-continuation recovery regression
+UTC date: 2026-12-03
+Debug Wasm SHA-256: 0dc96f29415fc772c29130d5ce09508814af9f628a51f51beeb616429195491f
+Test: watcher_continuation_instruction_exhaustion_discards_old_scratch
+Result: passed, 86.65 seconds local simulator time
+
+The debug fixture processed one eight-watcher scratch slice and suspended on
+its genuine self-call. The second slice intentionally burned instructions.
+PocketIC's actual rejection was:
+
+POLL_EXECUTION_INTERRUPTED call rejected: 5 - IC0522: Error from Canister xu6vt-ul777-77777-aaacq-cai: Canister exceeded the limit of 40000000000 instructions for single message execution..
+READER_ATTEMPT_INTERRUPTED stream=SharedIcp cursor=0 attempted=512 retry_limit=256
+
+After the rejected execution, the Ledger cursor remained at the first block
+and no notification had been attempted. The earlier scratch slice was
+abandoned. After the normal 3,600-second delayed retry, the cursor advanced
+through the block and exactly 128 one-way notification attempts were made for
+the 128 synthetic watchers. No external worker poke was sent. The fault is
+explicit debug-only instruction burning, not a natural workload estimate.

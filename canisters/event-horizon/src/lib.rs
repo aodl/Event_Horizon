@@ -17,7 +17,9 @@ mod logging;
 mod memo;
 mod polling;
 mod pricing;
+mod recovery;
 mod scheduler;
+mod scratch;
 mod state;
 mod subscription;
 mod surplus;
@@ -155,6 +157,14 @@ fn authorised_poke(caller: Principal) -> Option<PokeWake> {
 
 #[ic_cdk::inspect_message]
 fn inspect_message() {
+    // A hidden Candid method is still a Wasm export. Ingress may never call
+    // the self-only poll supervisor, even when sent by an authorised worker.
+    if matches!(
+        ic_cdk::api::msg_method_name().as_str(),
+        scheduler::INTERNAL_POLL_METHOD | scheduler::INTERNAL_YIELD_METHOD
+    ) {
+        return;
+    }
     if ic_cdk::api::msg_method_name() != "poke"
         || authorised_poke(ic_cdk::api::msg_caller()).is_some()
     {
@@ -232,6 +242,7 @@ mod debug {
     #[ic_cdk::post_upgrade(decode_with = "decode_poke_upgrade")]
     fn post_upgrade(callers: Option<Vec<Principal>>) {
         restore_poke_callers(callers);
+        recovery::recover_upgrade(ic_cdk::api::time());
     }
 
     #[derive(CandidType, Deserialize)]
@@ -343,6 +354,45 @@ mod debug {
     #[ic_cdk::update]
     fn debug_arm_scheduler_trap(lane: String) {
         scheduler::debug_arm_post_await_trap(&lane)
+    }
+
+    #[ic_cdk::update]
+    fn debug_trap_poll_rejection() {
+        scheduler::debug_trap_poll_rejection()
+    }
+
+    #[ic_cdk::query]
+    fn debug_recovery_state() -> (bool, u64, u64, bool) {
+        let state = recovery::read();
+        (
+            state.active,
+            state.generation,
+            state.retry_at,
+            state.cleaning,
+        )
+    }
+
+    #[ic_cdk::update]
+    fn debug_delete_one_scratch_entry() -> bool {
+        let before = ic_cdk::api::performance_counter(0);
+        let done = scratch::clear_batch(1);
+        let after = ic_cdk::api::performance_counter(0);
+        ic_cdk::println!(
+            "SCRATCH_DELETE_INSTRUCTIONS delta={} execution_total={after}",
+            after.saturating_sub(before)
+        );
+        done
+    }
+
+    #[ic_cdk::query]
+    fn debug_scratch_counts() -> Vec<u64> {
+        let (targets, recipients) = scratch::counts();
+        vec![targets, recipients]
+    }
+
+    #[ic_cdk::update]
+    fn debug_set_legacy_recovery_limit(limit: u64) {
+        recovery::debug_set_legacy_limit(limit);
     }
 
     #[ic_cdk::query]

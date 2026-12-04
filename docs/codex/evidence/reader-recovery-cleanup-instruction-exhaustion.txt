@@ -1,0 +1,21 @@
+PocketIC scratch-cleanup timer recovery regression
+UTC date: 2026-12-03
+Debug Wasm SHA-256: a4552776bdc6d36820df1011a564cf30d5799ac5b4088ba7d6455405243396b6
+Test: scratch_cleanup_instruction_exhaustion_recovers_without_replaying_notifications
+Result: passed, 89.93 seconds local simulator time
+Final regression rerun: debug Wasm SHA-256 02b0044b29fe655b137a5c0ed0c15c776cc332a6d13fe2a96b09dd79b1399a6c; passed in 35.27 seconds.
+
+The debug fixture intentionally burned instructions after a bounded scratch
+deletion attempt. The test asserted that the canister log contained IC0522,
+the actual platform instruction-limit rejection. An earlier Ledger cursor and
+one delivered best-effort notification remained committed. The cleanup trap
+rolled back its own deletion. After 3,601 seconds, independent scheduled
+activity restored the poll timer; cleanup finished and the next matching
+block was processed. The subscriber received exactly one additional poke.
+
+The first run failed: the platform consumed the timer, but the callback's
+heap slot removal rolled back and left a stale poll-timer marker. The audit
+then checked recorded due time as well as slot presence. The unchanged fault
+scenario passed after that correction. This proves the focused timer failure
+recovery with functioning funding/pricing timers, not simultaneous failure of
+every timer lane or a natural-workload cleanup exhaustion threshold.

@@ -2,10 +2,11 @@ use candid::{CandidType, Principal};
 use serde::{Deserialize, Serialize};
 
 use crate::clients::icrc3;
-use crate::{config, state};
+use crate::{config, recovery, state};
 
 #[derive(Debug)]
 pub enum ProfileError {
+    StaleGeneration,
     ReserveProtection,
     ObservedLedger(String),
     SnsRoot(String),
@@ -159,13 +160,22 @@ pub fn get_instance() -> InstanceInfo {
     }
 }
 
-pub async fn ensure_observed_profile() -> Result<ObservedLedgerProfile, ProfileError> {
+pub async fn ensure_observed_profile(
+    generation: u64,
+) -> Result<ObservedLedgerProfile, ProfileError> {
+    let check_generation = || {
+        recovery::active(generation)
+            .then_some(())
+            .ok_or(ProfileError::StaleGeneration)
+    };
+    check_generation()?;
     let instance = state::read_instance_config();
     if let Some(profile) = instance.observed_profile {
         return Ok(profile);
     }
     let ledger = instance.observed_ledger;
     let standards = icrc3::supported_standards(ledger).await?;
+    check_generation()?;
     let runtime = config::runtime();
     let is_icp = ledger == runtime.icp_ledger;
     for required in if is_icp {
@@ -180,17 +190,20 @@ pub async fn ensure_observed_profile() -> Result<ObservedLedgerProfile, ProfileE
         }
     }
     let symbol = icrc3::symbol(ledger).await?;
+    check_generation()?;
     if symbol.is_empty() || symbol.len() > 32 {
         return Err(ProfileError::ObservedLedger(
             "observed ledger symbol must be 1..=32 UTF-8 bytes".into(),
         ));
     }
     let decimals = icrc3::decimals(ledger).await?;
+    check_generation()?;
     let block_types = if is_icp {
         Vec::new()
     } else {
         icrc3::supported_block_types(ledger).await?
     };
+    check_generation()?;
     if !is_icp && !block_types.iter().any(|kind| kind.block_type == "1xfer") {
         return Err(ProfileError::ObservedLedger(
             "observed ledger does not advertise 1xfer".into(),
@@ -218,6 +231,7 @@ pub async fn ensure_observed_profile() -> Result<ObservedLedgerProfile, ProfileE
             .map_err(|e| ProfileError::SnsRoot(format!("transport: {e:?}")))?
             .candid()
             .map_err(|e| ProfileError::SnsRoot(format!("decode: {e:?}")))?;
+        check_generation()?;
         let governance = response
             .governance
             .ok_or_else(|| ProfileError::InvalidSns("governance absent".into()))?;
@@ -233,6 +247,7 @@ pub async fn ensure_observed_profile() -> Result<ObservedLedgerProfile, ProfileE
         let minting = icrc3::minting_account(ledger)
             .await?
             .ok_or_else(|| ProfileError::InvalidSns("minting account absent".into()))?;
+        check_generation()?;
         if minting.owner != governance || *minting.effective_subaccount() != [0; 32] {
             return Err(ProfileError::InvalidSns(
                 "minting account is not Governance default account".into(),
@@ -252,6 +267,12 @@ pub async fn ensure_observed_profile() -> Result<ObservedLedgerProfile, ProfileE
         },
         neuron_governance,
     };
+    check_generation()?;
+    // A valid later generation may have completed discovery while this one
+    // waited for a Ledger or SNS reply. Use its authoritative result.
+    if let Some(stored) = state::read_instance_config().observed_profile {
+        return Ok(stored);
+    }
     crate::logging::sns_profile_recovered();
     state::write_observed_profile(profile.clone());
     ic_cdk::println!(
