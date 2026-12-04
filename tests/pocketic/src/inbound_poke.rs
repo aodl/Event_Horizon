@@ -697,19 +697,11 @@ fn exact_predecessor_and_candidate_cycle_replay() -> Result<()> {
                 .stable_memory_size;
             pic.update_call(id, caller, "poke", candid::encode_args(())?)
                 .map_err(|error| anyhow!("benchmark poke: {error:?}"))?;
+            // Run the same bounded number of rounds for both modules. A demo
+            // result can appear before the candidate's whole poll and
+            // notification phase completes, so it is not a stop condition.
             for _ in 0..if blocks == 0 { 12 } else { 80 } {
                 pic.tick();
-                if blocks > 0
-                    && query::<_, Option<candid::Reserved>>(
-                        pic,
-                        id,
-                        "get_demo_result",
-                        demo_blocks[index],
-                    )?
-                    .is_some()
-                {
-                    break;
-                }
             }
             if blocks > 0 {
                 assert!(

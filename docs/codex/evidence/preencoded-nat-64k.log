@@ -1,0 +1,9 @@
+
+running 1 test
+2026-12-04T09:26:43.762026Z  INFO pocket_ic_server: The PocketIC server is listening on port 39545
+2021-05-06 19:17:10.000000025 UTC: [Canister x556p-cd777-77777-aaada-cai] HEALTH day=18753 observed_ledger=xi2pc-dl777-77777-aaaaq-cai reader=icrc3 symbol=pending neuron_support=none mode=ReserveProtection liquid_cycles=1999831199695087 observed_cursor=0 admission_cursor=0 watched_accounts=0 global_subscribers=0 pricing_initialized=false
+2021-05-06 19:17:10.000000026 UTC: [Canister x556p-cd777-77777-aaada-cai] CONFIG observed_ledger=xi2pc-dl777-77777-aaaaq-cai symbol=IO decimals=8 icrc2_transfer_from=true neuron_governance=none
+preencoded_nat_bytes=64000 observed_cursor=1 expected_cursor=1 backend_cycle_delta=14696225280
+test tests::preencoded_large_nat_reply_reaches_backend_without_mock_encoding_cost ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 165 filtered out; finished in 12.28s

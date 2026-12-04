@@ -942,9 +942,32 @@ fn icrc3_supported_block_types() -> Vec<SupportedBlockType> {
     types
 }
 #[cfg(all(feature = "generic_icrc3", not(feature = "interleaving_gate")))]
-#[ic_cdk::query]
-fn icrc3_get_blocks(args: Vec<GetBlocksRequest>) -> GetBlocksResult {
-    icrc3_blocks_response(args)
+#[ic_cdk::query(manual_reply = true)]
+fn icrc3_get_blocks(args: Vec<GetBlocksRequest>) {
+    // A replicated test can supply an already encoded reply so the mock's
+    // five-billion-instruction query budget does not dominate large Nat tests.
+    if RAW_ICRC_REPLY.with_borrow(|reply| {
+        if let Some(reply) = reply.as_ref() {
+            ic_cdk::api::msg_reply(reply);
+            true
+        } else {
+            false
+        }
+    }) {
+        return;
+    }
+    ic_cdk::api::msg_reply(candid::encode_one(icrc3_blocks_response(args)).unwrap());
+}
+
+#[cfg(all(feature = "generic_icrc3", not(feature = "interleaving_gate")))]
+thread_local! {
+    static RAW_ICRC_REPLY: RefCell<Option<Vec<u8>>> = const { RefCell::new(None) };
+}
+
+#[cfg(all(feature = "generic_icrc3", not(feature = "interleaving_gate")))]
+#[ic_cdk::update]
+fn debug_set_raw_icrc_reply(reply: Option<Vec<u8>>) {
+    RAW_ICRC_REPLY.with_borrow_mut(|slot| *slot = reply);
 }
 
 #[cfg(all(feature = "generic_icrc3", feature = "interleaving_gate"))]

@@ -52,6 +52,12 @@ mod tests {
                     .with_context(|| format!("test backend {}", PathBuf::from(path).display()));
             }
         }
+        if package == "mock-historian" {
+            if let Some(path) = std::env::var_os("EH_TEST_HISTORIAN_GATE_WASM") {
+                return std::fs::read(&path)
+                    .with_context(|| format!("historian gate {}", PathBuf::from(path).display()));
+            }
+        }
         if package.starts_with("mock-") && features != Some("interleaving_gate") {
             if let Some(directory) = std::env::var_os("EH_OPT_MOCK_DIR") {
                 let path =
@@ -5185,6 +5191,80 @@ mod tests {
         }])?;
         assert_eq!(env.state()?.observed_next_block, 1);
         println!("capacity_nat decimal_digits=2048 confirmed_mock_delivery=true");
+        Ok(())
+    }
+
+    #[test]
+    #[ignore = "uses a pre-encoded replicated ICRC-3 reply to isolate backend Nat work"]
+    fn preencoded_large_nat_reply_reaches_backend_without_mock_encoding_cost() -> Result<()> {
+        #[derive(CandidType)]
+        struct Request {
+            start: candid::Nat,
+            length: candid::Nat,
+        }
+        let bytes: usize = std::env::var("EH_NAT_REPLY_BYTES")
+            .ok()
+            .and_then(|value| value.parse().ok())
+            .unwrap_or(64_000);
+        assert!((1..=1_900_000).contains(&bytes));
+        let env = Env::new_two_ledgers_for_capacity()?;
+        env.poll()?;
+        if std::env::var_os("EH_NAT_NO_WATCHERS").is_none() {
+            env.admit(512, None, 1_000_000_000)?;
+        }
+        let marker = candid::Nat::from(123_456_789_123_456_789_123_456_789u128);
+        let index = env.append_observed_nat(
+            account_id(Principal::from_slice(&[9]), [0; 32]),
+            account_id(env.subscriber, numbered(512)),
+            marker.clone(),
+        )?;
+        let raw = env
+            .pic
+            .query_call(
+                env.observed_ledger,
+                Principal::anonymous(),
+                "icrc3_get_blocks",
+                encode_one(vec![Request {
+                    start: index.into(),
+                    length: 1u8.into(),
+                }])?,
+            )
+            .map_err(|error| anyhow!("get encoded fixture: {error:?}"))?;
+        let mut marker_bytes = Vec::new();
+        marker.encode(&mut marker_bytes)?;
+        let positions: Vec<_> = raw
+            .windows(marker_bytes.len())
+            .enumerate()
+            .filter_map(|(at, window)| (window == marker_bytes).then_some(at))
+            .collect();
+        assert_eq!(
+            positions.len(),
+            1,
+            "Nat marker must be unique in the encoded reply"
+        );
+        let mut reply = raw;
+        let mut large = vec![0x80; bytes - 1];
+        large.push(0x01); // Minimal LEB128 for 2^(7*(bytes-1)).
+        reply.splice(positions[0]..positions[0] + marker_bytes.len(), large);
+        assert!(reply.len() < 2_000_000);
+        update::<_, ()>(
+            &env.pic,
+            env.observed_ledger,
+            "debug_set_raw_icrc_reply",
+            Some(reply),
+        )?;
+        let before = env.pic.cycle_balance(env.event_horizon);
+        let outcome = env.poll();
+        let state = env.state()?;
+        println!(
+            "preencoded_nat_bytes={bytes} observed_cursor={} expected_cursor={} backend_cycle_delta={} poll_outcome={}",
+            state.observed_next_block,
+            index + 1,
+            before.saturating_sub(env.pic.cycle_balance(env.event_horizon)),
+            if outcome.is_ok() { "ok" } else { "error" }
+        );
+        outcome?;
+        assert_eq!(state.observed_next_block, index + 1);
         Ok(())
     }
 

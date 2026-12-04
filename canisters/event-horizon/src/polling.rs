@@ -336,6 +336,42 @@ fn commit(s: Stream, ready: bool, next: u64) {
         }
     })
 }
+
+/// A cursor may be held in the current message while blocks are processed.
+/// Flush before every await and before returning, so effects published by an
+/// admission or measurement never cross a message boundary without progress.
+struct CursorCommit {
+    stream: Stream,
+    generation: u64,
+    committed: u64,
+    processed: u64,
+}
+
+impl CursorCommit {
+    fn new(stream: Stream, generation: u64, at: u64) -> Self {
+        Self {
+            stream,
+            generation,
+            committed: at,
+            processed: at,
+        }
+    }
+
+    fn advance(&mut self, next: u64) {
+        self.processed = next;
+    }
+
+    fn flush(&mut self) -> Result<(), String> {
+        if self.processed != self.committed {
+            if !recovery::active(self.generation) {
+                return Err("stale reader generation".into());
+            }
+            commit(self.stream, true, self.processed);
+            self.committed = self.processed;
+        }
+        Ok(())
+    }
+}
 fn name(s: Stream) -> &'static str {
     match s {
         Stream::Admission => "admission",
@@ -408,6 +444,7 @@ impl AdmissionContext {
 
 async fn prepare_admission(
     generation: u64,
+    cursor: &mut CursorCommit,
     context: &mut AdmissionContext,
     from: &[u8],
     to: &[u8],
@@ -445,6 +482,9 @@ async fn prepare_admission(
         SubscriptionDeclaration::Range { .. } => pricing::PricingClass::Range,
     };
     let required = pricing::current_admission_e8s(class)?;
+    if cursor.flush().is_err() {
+        return None;
+    }
     match historian::route_is_admitted(
         context.runtime.historian_canister,
         context.own_id,
@@ -534,6 +574,7 @@ fn observe_matches(
 /// resetting the per-message budget while retaining the poll's logical order.
 async fn observe_icp_bounded(
     generation: u64,
+    committed: &mut CursorCommit,
     index: u64,
     op: &Option<icp_ledger::Operation>,
     record_high: &mut BTreeMap<[u8; 32], u64>,
@@ -594,6 +635,7 @@ async fn observe_icp_bounded(
         #[cfg(not(feature = "debug_api"))]
         let force_boundary = false;
         if force_boundary || ic_cdk::api::performance_counter(0) >= CONTINUATION_INSTRUCTIONS {
+            committed.flush()?;
             crate::scheduler::yield_reader(generation).await?;
         }
     }
@@ -601,6 +643,7 @@ async fn observe_icp_bounded(
 
 async fn observe_icrc_bounded(
     generation: u64,
+    committed: &mut CursorCommit,
     index: u64,
     event: &icrc3::LedgerEvent<'_>,
     record_high: &mut BTreeMap<(Principal, [u8; 32]), Nat>,
@@ -642,6 +685,7 @@ async fn observe_icrc_bounded(
         }
         cursor = next;
         if ic_cdk::api::performance_counter(0) >= CONTINUATION_INSTRUCTIONS {
+            committed.flush()?;
             crate::scheduler::yield_reader(generation).await?;
         }
     }
@@ -813,19 +857,23 @@ async fn icrc_page(
             requested.start
         ));
     }
+    let mut cursor = CursorCommit::new(Stream::Observed, generation, at);
     let mut record_high = BTreeMap::new();
-    for (id, block) in blocks {
-        if id != at {
-            return Err(format!("unexplained hole cursor={at} block={id}"));
+    let processed: Result<(), String> = async {
+        for (id, block) in blocks {
+            if id != at {
+                return Err(format!("unexplained hole cursor={at} block={id}"));
+            }
+            let event = icrc3::decode_block(&block)?;
+            observe_icrc_bounded(generation, &mut cursor, id, &event, &mut record_high).await?;
+            at = id.checked_add(1).ok_or("observed cursor overflow")?;
+            cursor.advance(at);
         }
-        let event = icrc3::decode_block(&block)?;
-        observe_icrc_bounded(generation, id, &event, &mut record_high).await?;
-        at = id.checked_add(1).ok_or("observed cursor overflow")?;
-        if !recovery::active(generation) {
-            return Err("stale reader generation".into());
-        }
-        commit(Stream::Observed, true, at);
+        Ok(())
     }
+    .await;
+    cursor.flush()?;
+    processed?;
     if !recovery::active(generation) {
         return Err("stale reader generation".into());
     }
@@ -1010,78 +1058,95 @@ async fn legacy_page(
     let end = original
         .checked_add(blocks.len() as u64)
         .ok_or("legacy cursor overflow")?;
+    let mut cursor = CursorCommit::new(s, generation, original);
     let mut record_high = BTreeMap::new();
-    for (id, b) in (original..end).zip(&blocks) {
-        let mut pending = PendingAdmissions::default();
-        // The admitting Faucet transfer is still earlier than the new relation:
-        // even watchers of this canister's default account start at later blocks.
-        if matches!(s, Stream::Shared) {
-            observe_icp_bounded(generation, id, &b.transaction.operation, &mut record_high).await?;
-        }
-        if let Some(icp_ledger::Operation::Transfer { from, to, .. }) = &b.transaction.operation {
-            if let Some(admission) = prepare_admission(
-                generation,
-                context,
-                from,
-                to,
-                b.transaction.icrc1_memo.as_deref(),
-            )
-            .await
+    let processed: Result<(), String> = async {
+        for (id, b) in (original..end).zip(&blocks) {
+            let mut pending = PendingAdmissions::default();
+            // The admitting Faucet transfer is still earlier than the new relation:
+            // even watchers of this canister's default account start at later blocks.
+            if matches!(s, Stream::Shared) {
+                observe_icp_bounded(
+                    generation,
+                    &mut cursor,
+                    id,
+                    &b.transaction.operation,
+                    &mut record_high,
+                )
+                .await?;
+            }
+            if let Some(icp_ledger::Operation::Transfer { from, to, .. }) = &b.transaction.operation
             {
-                if let PreparedAdmission::Global(subscriber) = &admission {
-                    if matches!(s, Stream::Shared)
-                        && id == boundary - 1
-                        && !state::has_global_subscriber(*subscriber)
-                    {
-                        *final_new_global = Some(*subscriber);
+                if let Some(admission) = prepare_admission(
+                    generation,
+                    &mut cursor,
+                    context,
+                    from,
+                    to,
+                    b.transaction.icrc1_memo.as_deref(),
+                )
+                .await
+                {
+                    if let PreparedAdmission::Global(subscriber) = &admission {
+                        if matches!(s, Stream::Shared)
+                            && id == boundary - 1
+                            && !state::has_global_subscriber(*subscriber)
+                        {
+                            *final_new_global = Some(*subscriber);
+                        }
+                    }
+                    pending.stage(admission, context);
+                    if debug_abort_after_staged_admission() {
+                        return Err("debug abort after staged legacy admission".into());
                     }
                 }
-                pending.stage(admission, context);
-                if debug_abort_after_staged_admission() {
-                    return Err("debug abort after staged legacy admission".into());
-                }
+            }
+            // A complete declaration and the matching Ledger cursor become visible
+            // in one message. Earlier blocks finish matching before this admission.
+            if !recovery::active(generation) {
+                return Err("stale reader generation".into());
+            }
+            #[cfg(feature = "debug_api")]
+            let admission_instructions_before =
+                (pending.subscriptions.len() == 256).then(|| ic_cdk::api::performance_counter(0));
+            let invalidated = std::mem::take(&mut pending.affected_icp);
+            pending.publish();
+            #[cfg(feature = "debug_api")]
+            if let Some(before) = admission_instructions_before {
+                let after = ic_cdk::api::performance_counter(0);
+                ic_cdk::println!(
+                    "ADMISSION_COMMIT_INSTRUCTIONS relations=256 delta={} execution_total={after}",
+                    after.saturating_sub(before)
+                );
+            }
+            for account in invalidated {
+                record_high.remove(&account);
+            }
+            let (receiver, cmc) = (context.own_id, context.runtime.cmc_canister);
+            let (faucet, own) = context.accounts();
+            crate::latency::commit_page(
+                id,
+                std::slice::from_ref(b),
+                own,
+                faucet,
+                receiver,
+                cmc,
+                ic_cdk::api::time,
+            );
+            cursor.advance(id + 1);
+            // A genuine continuation is needed before the current execution
+            // approaches its hard instruction limit. A single admission must fit
+            // independently; its headroom is checked in the resource fixture.
+            if ic_cdk::api::performance_counter(0) >= 10_000_000_000 {
+                cursor.flush()?;
+                crate::scheduler::yield_reader(generation).await?;
             }
         }
-        // A complete declaration and the matching Ledger cursor become visible
-        // in one message. Earlier blocks finish matching before this admission.
-        if !recovery::active(generation) {
-            return Err("stale reader generation".into());
-        }
-        #[cfg(feature = "debug_api")]
-        let admission_instructions_before =
-            (pending.subscriptions.len() == 256).then(|| ic_cdk::api::performance_counter(0));
-        let invalidated = std::mem::take(&mut pending.affected_icp);
-        pending.publish();
-        #[cfg(feature = "debug_api")]
-        if let Some(before) = admission_instructions_before {
-            let after = ic_cdk::api::performance_counter(0);
-            ic_cdk::println!(
-                "ADMISSION_COMMIT_INSTRUCTIONS relations=256 delta={} execution_total={after}",
-                after.saturating_sub(before)
-            );
-        }
-        for account in invalidated {
-            record_high.remove(&account);
-        }
-        let (receiver, cmc) = (context.own_id, context.runtime.cmc_canister);
-        let (faucet, own) = context.accounts();
-        crate::latency::commit_page(
-            id,
-            std::slice::from_ref(b),
-            own,
-            faucet,
-            receiver,
-            cmc,
-            ic_cdk::api::time,
-        );
-        commit(s, true, id + 1);
-        // A genuine continuation is needed before the current execution
-        // approaches its hard instruction limit. A single admission must fit
-        // independently; its headroom is checked in the resource fixture.
-        if ic_cdk::api::performance_counter(0) >= 10_000_000_000 {
-            crate::scheduler::yield_reader(generation).await?;
-        }
+        Ok(())
     }
+    .await;
+    cursor.flush()?;
+    processed?;
     #[cfg(feature = "debug_api")]
     if DEBUG_EXHAUST_PAGE
         .get()

@@ -712,3 +712,112 @@ the regression's cursor, subscription and abandoned-notification assertions
 passed. The source of those simulator messages has not been isolated and
 should be checked before treating upgrade interruption behaviour as fully
 validated.
+
+## Consolidation review at the single-block safety stop gate
+
+The follow-up work began from draft PR head
+`975c6c527891de676c1bc62225d4e5125b8aa378`. It remains an incomplete
+prototype. No production canister, worker, request limit, Candid interface,
+stable-memory ID, funding rule or polling cadence was changed.
+
+### Coalescing cursor publication
+
+The old bounded loop serialised and wrote stable cursor metadata after every
+block, even when several blocks ran in one physical message. The local
+`CursorCommit` experiment retains the processed cursor in heap memory and
+flushes the completed prefix before every await and on every ordinary return.
+Admissions and latency evidence remain in the same atomic message as the
+corresponding cursor flush. A trap rolls back that message's unflushed work;
+the last committed prefix remains authoritative. The single reader path is
+retained. The 111 backend unit tests, the corrected upgrade regression, and
+four focused genuine-recovery tests passed on this local edit. This is not a
+complete final-source validation matrix.
+
+The exact deployed 512-block backend Wasm
+`8514fd7d1612c367f77398fbab167e40e043e2cc02b01ce4d91af932171485d0`
+was replayed against a local `opt-level=2` candidate
+`e54843c1d4e66fec02358a892dab6c6764f18b853dec7148e5d833e07f2f5221`.
+The corrected fixture gives both modules the same fixed completion rounds
+after the signed poke, rather than stopping at the first visible demo result.
+These are net cycle balance movements, not isolated execution instructions:
+
+| Irrelevant appended blocks | Predecessor cycles | Prior prototype cycles | Coalesced cycles | Coalesced overhead |
+|---:|---:|---:|---:|---:|
+| 0 | 31,849,907 | 42,666,147 | 42,666,308 | 34.0% |
+| 1 | 32,638,869 | 43,710,848 | 43,524,370 | 33.4% |
+| 234 | 72,990,938 | 105,651,560 | 84,531,843 | 15.8% |
+| 500 | 119,135,000 | 176,578,119 | 131,461,065 | 10.3% |
+| 1,100 | 237,018,595 | 350,616,010 | 251,493,512 | 6.1% |
+
+The remaining empty-poll difference is about 10.8 million cycles and two
+additional subnet update transactions in this fixture. The latter includes
+fixture canisters and is not an exact backend self-call count. This replay
+suggests a largely fixed residual cost: from zero to 1,102 committed blocks,
+the candidate-minus-predecessor difference grows from 10.82 million to
+14.47 million cycles, about 3,320 additional cycles per block across those
+endpoints. This slope is a replay observation, not a separated execution
+charge. The replay
+does not isolate instructions, stable I/O, heap use, dense admissions,
+subscriber fanout or Continuous-mode scheduled polls. The supervisor is
+retained because the actual instruction-exhaustion regressions depend on its
+durable recovery boundary. Raw replay and focused-test output is retained in
+`evidence/recovery-coalesced-replay-complete.log` and
+`evidence/recovery-coalesced-resource.log`.
+
+### Upgrade callback and allocator assertions
+
+The same in-flight Historian upgrade regression was run with the earlier
+pre-coalescing bounded debug Wasm and then with the coalesced debug Wasm,
+using the same pinned `ic-cdk` 0.20.1 and PocketIC 15.0.0. Both passed cursor,
+subscription and abandoned-hint assertions. The earlier module logged CDK
+callback/cleanup panics and two `dlmalloc` assertions. The coalesced module
+logged CDK callback/cleanup panics but no allocator assertion in that repeat.
+The callback arrives after the old asynchronous call state was removed by
+upgrade; the pinned CDK's `call.rs` explicitly traps when its callback state
+is neither `Executing` nor `Trapped`. This explains the CDK diagnostic but
+does not, by itself, explain the allocator assertions or establish that they
+are harmless. The exact cause remains unresolved. Raw receipts are
+`evidence/upgrade-pre-coalescing-repeat.log` and
+`evidence/upgrade-coalesced-gate-override.log`.
+
+### Valid large Nat can strand a single watched block
+
+A test-only mock ICRC-3 Ledger now accepts an already Candid-encoded reply.
+The host obtains a genuine small fixture reply and replaces only one unique
+Nat LEB128 field with a valid, minimal larger Nat encoding. This keeps the
+replicated reply below 2 MiB and removes the mock Ledger's earlier 5-billion-
+instruction query-encoding limit. The backend uses the ordinary replicated
+reader path. The mock artifact has SHA-256
+`30e7d06bff873a7fd8739746c5b89c63b813eeab43fad3a35d67dcf65a1c2165`.
+
+| Encoded Nat length | Qualifying watcher | Backend result | Observed cursor | Net backend cycles |
+|---:|:---:|---|---:|---:|
+| 64,000 bytes | Yes | Complete | 1 | 14,696,225,280 |
+| 128,000 bytes | Yes | Complete | 1 | 58,027,431,302 |
+| 256,000 bytes | Yes | Actual `CanisterInstructionLimitExceeded` at 40 billion instructions | 0 | 38,268,467,382 |
+| 256,000 bytes | No | Complete | 1 | 317,030,122 |
+
+The no-watcher control establishes that fetching and decoding this reply is
+processable; the failure requires matching and scratch aggregation for one
+subscriber. Since the cursor remains zero, the hard failure occurs before
+the block's authoritative publication, not during later notification
+dispatch. Exact subphase attribution still needs debug-only counters. The
+encoded 256,000-byte amount is within the replicated response ceiling and
+fits in one Ledger block. Halving request size down to one cannot make that
+one matching operation fit. This is a demonstrated supported-workload
+progress blocker, separate from permanent external failures, insufficient
+cycles and physical storage exhaustion. Raw receipts are
+`evidence/preencoded-nat-64k.log`, `evidence/preencoded-nat-128k.log`,
+`evidence/preencoded-nat-256k-cursor.log` and
+`evidence/preencoded-nat-256k-unwatched.log`.
+
+The least disruptive design to review is a bounded arbitrary-precision
+matching and scratch representation that can compare, retain and encode a
+single large amount across genuine message executions, while preserving
+the existing Nat semantics. It would be a material change to the temporary
+accumulator and needs independent review before implementation. A fixed
+numeric cap or silently skipped match would change the supported contract;
+reducing page length cannot solve this case. The allocator finding and the
+other previously listed targeted gates also remain open. Therefore this
+phase stops here. No larger-page or adaptive-size work, canonical release
+candidate, merge or deployment is justified by the current evidence.

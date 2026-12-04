@@ -1,0 +1,58 @@
+
+running 1 test
+case,implementation,ledger_blocks,net_cycles,subnet_updates,stable_bytes_before,stable_bytes_after
+2026-12-04T09:15:29.251249Z  INFO pocket_ic_server: The PocketIC server is listening on port 37445
+2023-11-14 22:13:20.000000025 UTC: [Canister dciz3-zl777-77776-qaabq-cai] CONFIG instance=dciz3-zl777-77776-qaabq-cai observed_ledger=ryjl3-tyaaa-aaaaa-aaaba-cai sns_root=none reader=icp_legacy icp_ledger=ryjl3-tyaaa-aaaaa-aaaba-cai faucet=acjuz-liaaa-aaaar-qb4qq-cai historian=j5gs6-uiaaa-aaaar-qb5cq-cai cmc=rkp4c-7iaaa-aaaaa-aaaca-cai surplus=none
+2023-11-14 22:13:20.000000025 UTC: [Canister dciz3-zl777-77776-qaabq-cai] POLL_MODE_CHANGE from=ReserveProtection to=Economy liquid_cycles=3695445508000
+2023-11-14 22:13:20.000000028 UTC: [Canister dciz3-zl777-77776-qaabq-cai] HEALTH day=19675 observed_ledger=ryjl3-tyaaa-aaaaa-aaaba-cai reader=icp_legacy symbol=pending neuron_support=none mode=Economy liquid_cycles=3695266373487 observed_cursor=0 admission_cursor=0 watched_accounts=0 global_subscribers=0 pricing_initialized=false
+2023-11-14 22:13:20.000000030 UTC: [Canister dxpiw-yd777-77776-qaaca-cai] CONFIG instance=dxpiw-yd777-77776-qaaca-cai observed_ledger=ryjl3-tyaaa-aaaaa-aaaba-cai sns_root=none reader=icp_legacy icp_ledger=ryjl3-tyaaa-aaaaa-aaaba-cai faucet=acjuz-liaaa-aaaar-qb4qq-cai historian=j5gs6-uiaaa-aaaar-qb5cq-cai cmc=rkp4c-7iaaa-aaaaa-aaaca-cai surplus=none
+2023-11-14 22:13:20.000000030 UTC: [Canister dxpiw-yd777-77776-qaaca-cai] POLL_MODE_CHANGE from=ReserveProtection to=Economy liquid_cycles=3695072136000
+2023-11-14 22:13:20.000000032 UTC: [Canister dciz3-zl777-77776-qaabq-cai] CONFIG observed_ledger=ryjl3-tyaaa-aaaaa-aaaba-cai symbol=ICP decimals=8 icrc2_transfer_from=true neuron_governance=rrkah-fqaaa-aaaaa-aaaaq-cai
+2023-11-14 22:13:20.000000033 UTC: [Canister dxpiw-yd777-77776-qaaca-cai] HEALTH day=19675 observed_ledger=ryjl3-tyaaa-aaaaa-aaaba-cai reader=icp_legacy symbol=pending neuron_support=none mode=Economy liquid_cycles=3694606034067 observed_cursor=0 admission_cursor=0 watched_accounts=0 global_subscribers=0 pricing_initialized=false
+2023-11-14 22:13:20.000000037 UTC: [Canister dxpiw-yd777-77776-qaaca-cai] CONFIG observed_ledger=ryjl3-tyaaa-aaaaa-aaaba-cai symbol=ICP decimals=8 icrc2_transfer_from=true neuron_governance=rrkah-fqaaa-aaaaa-aaaaq-cai
+0,predecessor,0,31849907,7,117_506_048,117_506_048
+0,candidate,0,42666308,9,125_894_656,125_894_656
+2023-11-14 22:13:20.000000025 UTC: [Canister dciz3-zl777-77776-qaabq-cai] CONFIG instance=dciz3-zl777-77776-qaabq-cai observed_ledger=ryjl3-tyaaa-aaaaa-aaaba-cai sns_root=none reader=icp_legacy icp_ledger=ryjl3-tyaaa-aaaaa-aaaba-cai faucet=acjuz-liaaa-aaaar-qb4qq-cai historian=j5gs6-uiaaa-aaaar-qb5cq-cai cmc=rkp4c-7iaaa-aaaaa-aaaca-cai surplus=none
+2023-11-14 22:13:20.000000025 UTC: [Canister dciz3-zl777-77776-qaabq-cai] POLL_MODE_CHANGE from=ReserveProtection to=Economy liquid_cycles=3695445508000
+2023-11-14 22:13:20.000000028 UTC: [Canister dciz3-zl777-77776-qaabq-cai] HEALTH day=19675 observed_ledger=ryjl3-tyaaa-aaaaa-aaaba-cai reader=icp_legacy symbol=pending neuron_support=none mode=Economy liquid_cycles=3695266373487 observed_cursor=0 admission_cursor=0 watched_accounts=0 global_subscribers=0 pricing_initialized=false
+2023-11-14 22:13:20.000000030 UTC: [Canister dxpiw-yd777-77776-qaaca-cai] CONFIG instance=dxpiw-yd777-77776-qaaca-cai observed_ledger=ryjl3-tyaaa-aaaaa-aaaba-cai sns_root=none reader=icp_legacy icp_ledger=ryjl3-tyaaa-aaaaa-aaaba-cai faucet=acjuz-liaaa-aaaar-qb4qq-cai historian=j5gs6-uiaaa-aaaar-qb5cq-cai cmc=rkp4c-7iaaa-aaaaa-aaaca-cai surplus=none
+2023-11-14 22:13:20.000000030 UTC: [Canister dxpiw-yd777-77776-qaaca-cai] POLL_MODE_CHANGE from=ReserveProtection to=Economy liquid_cycles=3695072136000
+2023-11-14 22:13:20.000000032 UTC: [Canister dciz3-zl777-77776-qaabq-cai] CONFIG observed_ledger=ryjl3-tyaaa-aaaaa-aaaba-cai symbol=ICP decimals=8 icrc2_transfer_from=true neuron_governance=rrkah-fqaaa-aaaaa-aaaaq-cai
+2023-11-14 22:13:20.000000033 UTC: [Canister dxpiw-yd777-77776-qaaca-cai] HEALTH day=19675 observed_ledger=ryjl3-tyaaa-aaaaa-aaaba-cai reader=icp_legacy symbol=pending neuron_support=none mode=Economy liquid_cycles=3694606034067 observed_cursor=0 admission_cursor=0 watched_accounts=0 global_subscribers=0 pricing_initialized=false
+2023-11-14 22:13:20.000000037 UTC: [Canister dxpiw-yd777-77776-qaaca-cai] CONFIG observed_ledger=ryjl3-tyaaa-aaaaa-aaaba-cai symbol=ICP decimals=8 icrc2_transfer_from=true neuron_governance=rrkah-fqaaa-aaaaa-aaaaq-cai
+1,predecessor,3,32638869,7,117_506_048,125_894_656
+1,candidate,3,43524370,9,125_894_656,134_283_264
+test tests::exact_predecessor_and_candidate_cycle_replay has been running for over 60 seconds
+2023-11-14 22:13:20.000000025 UTC: [Canister dciz3-zl777-77776-qaabq-cai] CONFIG instance=dciz3-zl777-77776-qaabq-cai observed_ledger=ryjl3-tyaaa-aaaaa-aaaba-cai sns_root=none reader=icp_legacy icp_ledger=ryjl3-tyaaa-aaaaa-aaaba-cai faucet=acjuz-liaaa-aaaar-qb4qq-cai historian=j5gs6-uiaaa-aaaar-qb5cq-cai cmc=rkp4c-7iaaa-aaaaa-aaaca-cai surplus=none
+2023-11-14 22:13:20.000000025 UTC: [Canister dciz3-zl777-77776-qaabq-cai] POLL_MODE_CHANGE from=ReserveProtection to=Economy liquid_cycles=3695445508000
+2023-11-14 22:13:20.000000028 UTC: [Canister dciz3-zl777-77776-qaabq-cai] HEALTH day=19675 observed_ledger=ryjl3-tyaaa-aaaaa-aaaba-cai reader=icp_legacy symbol=pending neuron_support=none mode=Economy liquid_cycles=3695266373487 observed_cursor=0 admission_cursor=0 watched_accounts=0 global_subscribers=0 pricing_initialized=false
+2023-11-14 22:13:20.000000030 UTC: [Canister dxpiw-yd777-77776-qaaca-cai] CONFIG instance=dxpiw-yd777-77776-qaaca-cai observed_ledger=ryjl3-tyaaa-aaaaa-aaaba-cai sns_root=none reader=icp_legacy icp_ledger=ryjl3-tyaaa-aaaaa-aaaba-cai faucet=acjuz-liaaa-aaaar-qb4qq-cai historian=j5gs6-uiaaa-aaaar-qb5cq-cai cmc=rkp4c-7iaaa-aaaaa-aaaca-cai surplus=none
+2023-11-14 22:13:20.000000030 UTC: [Canister dxpiw-yd777-77776-qaaca-cai] POLL_MODE_CHANGE from=ReserveProtection to=Economy liquid_cycles=3695072136000
+2023-11-14 22:13:20.000000032 UTC: [Canister dciz3-zl777-77776-qaabq-cai] CONFIG observed_ledger=ryjl3-tyaaa-aaaaa-aaaba-cai symbol=ICP decimals=8 icrc2_transfer_from=true neuron_governance=rrkah-fqaaa-aaaaa-aaaaq-cai
+2023-11-14 22:13:20.000000033 UTC: [Canister dxpiw-yd777-77776-qaaca-cai] HEALTH day=19675 observed_ledger=ryjl3-tyaaa-aaaaa-aaaba-cai reader=icp_legacy symbol=pending neuron_support=none mode=Economy liquid_cycles=3694606034067 observed_cursor=0 admission_cursor=0 watched_accounts=0 global_subscribers=0 pricing_initialized=false
+2023-11-14 22:13:20.000000037 UTC: [Canister dxpiw-yd777-77776-qaaca-cai] CONFIG observed_ledger=ryjl3-tyaaa-aaaaa-aaaba-cai symbol=ICP decimals=8 icrc2_transfer_from=true neuron_governance=rrkah-fqaaa-aaaaa-aaaaq-cai
+234,predecessor,236,72990938,7,117_506_048,125_894_656
+234,candidate,236,84531843,9,125_894_656,134_283_264
+2023-11-14 22:13:20.000000025 UTC: [Canister dciz3-zl777-77776-qaabq-cai] CONFIG instance=dciz3-zl777-77776-qaabq-cai observed_ledger=ryjl3-tyaaa-aaaaa-aaaba-cai sns_root=none reader=icp_legacy icp_ledger=ryjl3-tyaaa-aaaaa-aaaba-cai faucet=acjuz-liaaa-aaaar-qb4qq-cai historian=j5gs6-uiaaa-aaaar-qb5cq-cai cmc=rkp4c-7iaaa-aaaaa-aaaca-cai surplus=none
+2023-11-14 22:13:20.000000025 UTC: [Canister dciz3-zl777-77776-qaabq-cai] POLL_MODE_CHANGE from=ReserveProtection to=Economy liquid_cycles=3695445508000
+2023-11-14 22:13:20.000000028 UTC: [Canister dciz3-zl777-77776-qaabq-cai] HEALTH day=19675 observed_ledger=ryjl3-tyaaa-aaaaa-aaaba-cai reader=icp_legacy symbol=pending neuron_support=none mode=Economy liquid_cycles=3695266373487 observed_cursor=0 admission_cursor=0 watched_accounts=0 global_subscribers=0 pricing_initialized=false
+2023-11-14 22:13:20.000000030 UTC: [Canister dxpiw-yd777-77776-qaaca-cai] CONFIG instance=dxpiw-yd777-77776-qaaca-cai observed_ledger=ryjl3-tyaaa-aaaaa-aaaba-cai sns_root=none reader=icp_legacy icp_ledger=ryjl3-tyaaa-aaaaa-aaaba-cai faucet=acjuz-liaaa-aaaar-qb4qq-cai historian=j5gs6-uiaaa-aaaar-qb5cq-cai cmc=rkp4c-7iaaa-aaaaa-aaaca-cai surplus=none
+2023-11-14 22:13:20.000000030 UTC: [Canister dxpiw-yd777-77776-qaaca-cai] POLL_MODE_CHANGE from=ReserveProtection to=Economy liquid_cycles=3695072136000
+2023-11-14 22:13:20.000000032 UTC: [Canister dciz3-zl777-77776-qaabq-cai] CONFIG observed_ledger=ryjl3-tyaaa-aaaaa-aaaba-cai symbol=ICP decimals=8 icrc2_transfer_from=true neuron_governance=rrkah-fqaaa-aaaaa-aaaaq-cai
+2023-11-14 22:13:20.000000033 UTC: [Canister dxpiw-yd777-77776-qaaca-cai] HEALTH day=19675 observed_ledger=ryjl3-tyaaa-aaaaa-aaaba-cai reader=icp_legacy symbol=pending neuron_support=none mode=Economy liquid_cycles=3694606034067 observed_cursor=0 admission_cursor=0 watched_accounts=0 global_subscribers=0 pricing_initialized=false
+2023-11-14 22:13:20.000000037 UTC: [Canister dxpiw-yd777-77776-qaaca-cai] CONFIG observed_ledger=ryjl3-tyaaa-aaaaa-aaaba-cai symbol=ICP decimals=8 icrc2_transfer_from=true neuron_governance=rrkah-fqaaa-aaaaa-aaaaq-cai
+500,predecessor,502,119135000,7,117_506_048,125_894_656
+500,candidate,502,131461065,9,125_894_656,134_283_264
+2023-11-14 22:13:20.000000025 UTC: [Canister dciz3-zl777-77776-qaabq-cai] CONFIG instance=dciz3-zl777-77776-qaabq-cai observed_ledger=ryjl3-tyaaa-aaaaa-aaaba-cai sns_root=none reader=icp_legacy icp_ledger=ryjl3-tyaaa-aaaaa-aaaba-cai faucet=acjuz-liaaa-aaaar-qb4qq-cai historian=j5gs6-uiaaa-aaaar-qb5cq-cai cmc=rkp4c-7iaaa-aaaaa-aaaca-cai surplus=none
+2023-11-14 22:13:20.000000025 UTC: [Canister dciz3-zl777-77776-qaabq-cai] POLL_MODE_CHANGE from=ReserveProtection to=Economy liquid_cycles=3695445508000
+2023-11-14 22:13:20.000000028 UTC: [Canister dciz3-zl777-77776-qaabq-cai] HEALTH day=19675 observed_ledger=ryjl3-tyaaa-aaaaa-aaaba-cai reader=icp_legacy symbol=pending neuron_support=none mode=Economy liquid_cycles=3695266373487 observed_cursor=0 admission_cursor=0 watched_accounts=0 global_subscribers=0 pricing_initialized=false
+2023-11-14 22:13:20.000000030 UTC: [Canister dxpiw-yd777-77776-qaaca-cai] CONFIG instance=dxpiw-yd777-77776-qaaca-cai observed_ledger=ryjl3-tyaaa-aaaaa-aaaba-cai sns_root=none reader=icp_legacy icp_ledger=ryjl3-tyaaa-aaaaa-aaaba-cai faucet=acjuz-liaaa-aaaar-qb4qq-cai historian=j5gs6-uiaaa-aaaar-qb5cq-cai cmc=rkp4c-7iaaa-aaaaa-aaaca-cai surplus=none
+2023-11-14 22:13:20.000000030 UTC: [Canister dxpiw-yd777-77776-qaaca-cai] POLL_MODE_CHANGE from=ReserveProtection to=Economy liquid_cycles=3695072136000
+2023-11-14 22:13:20.000000032 UTC: [Canister dciz3-zl777-77776-qaabq-cai] CONFIG observed_ledger=ryjl3-tyaaa-aaaaa-aaaba-cai symbol=ICP decimals=8 icrc2_transfer_from=true neuron_governance=rrkah-fqaaa-aaaaa-aaaaq-cai
+2023-11-14 22:13:20.000000033 UTC: [Canister dxpiw-yd777-77776-qaaca-cai] HEALTH day=19675 observed_ledger=ryjl3-tyaaa-aaaaa-aaaba-cai reader=icp_legacy symbol=pending neuron_support=none mode=Economy liquid_cycles=3694606034067 observed_cursor=0 admission_cursor=0 watched_accounts=0 global_subscribers=0 pricing_initialized=false
+2023-11-14 22:13:20.000000037 UTC: [Canister dxpiw-yd777-77776-qaaca-cai] CONFIG observed_ledger=ryjl3-tyaaa-aaaaa-aaaba-cai symbol=ICP decimals=8 icrc2_transfer_from=true neuron_governance=rrkah-fqaaa-aaaaa-aaaaq-cai
+1100,predecessor,1102,237018595,9,117_506_048,125_894_656
+1100,candidate,1102,251493512,11,125_894_656,134_283_264
+test tests::exact_predecessor_and_candidate_cycle_replay ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 164 filtered out; finished in 130.38s
