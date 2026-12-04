@@ -27,6 +27,6 @@ in-flight upgrade diagnostics on both new-Candid runs: one CDK CallFutureState c
 matched old-Candid coalesced build with the same test binary and mock fixture: callback traps, no dlmalloc assertion
 
 Backend unit tests: 111 passed, 0 failed.
-Formatting, repository static checks, source manifest verification, production export audit and complete dependency security gate: passed.
-The full PocketIC matrix, warnings-denied Clippy and exact deployed-predecessor upgrade scenario are not complete.
+Formatting, warnings-denied backend Clippy, repository static checks, source manifest verification, production export audit and complete dependency security gate: passed.
+The full PocketIC matrix and exact deployed-predecessor upgrade scenario are not complete.
 Allocator assertions remain an unresolved safety-review blocker. This is an incomplete draft, not a production release.
