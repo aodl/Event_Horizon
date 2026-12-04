@@ -843,8 +843,8 @@ whole local poll and are not isolated instructions for one conversion:
 | 128,000 bytes | 58,027,431,302 cycles | 351,173,152 cycles | Cursor committed |
 | 256,000 bytes | 40-billion-instruction failure | 676,351,102 cycles | Cursor committed; exact Nat received |
 | 512,000 bytes | Not tested | 1,326,482,022 cycles | Cursor committed; exact Nat received |
-| 1,500,000 bytes | Not tested | 3,834,572,378 cycles | Cursor committed; notification exceeds the existing size ceiling |
-| 1,900,000 bytes | Not tested | 4,851,555,584 cycles | Cursor committed; notification exceeds the existing size ceiling |
+| 1,500,000 bytes | Not tested | 3,834,572,378 cycles | Cursor committed; delivery value unverified |
+| 1,900,000 bytes | Not tested | 4,851,555,584 cycles | Cursor committed; delivery value unverified |
 
 The 256,000-byte control without a watcher used 322,810,340 cycles with the
 new dependency. The exact-value checks required rebuilding the mock subscriber
@@ -854,13 +854,15 @@ query caused the PocketIC server connection to close; its backend cursor had
 already committed. That simulator failure is retained and is not counted as a
 successful exact-value check. The 512,000-byte result is the largest verified
 subscriber payload. The 1,900,000-byte reply is the largest tested replicated
-response, below the fixture's 2 MiB ceiling. Raw receipts are retained outside
+response, below the fixture's 2 MiB ceiling. Delivery of the two larger
+values was not queried; those runs establish backend cursor progress only.
+Raw receipts are retained outside
 the repository in `legacy-icp-recovery-evidence/candid-0.10.41-nat-*.log`.
 
 This controlled dependency substitution resolves the reproduced 256,000-byte
 watched-block progress failure without changing matching or scratch storage.
 It does not establish a guarantee for every physically encodable Nat or every
-subscriber population. The 1.5 MB best-effort notification ceiling and
+subscriber population. The 2 MiB best-effort notification ceiling and
 remaining allocator, upgrade and recovery checks remain separate review items.
 
 ### Focused safety and predecessor replay with Candid 0.10.41

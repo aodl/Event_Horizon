@@ -10,8 +10,8 @@ Values are encoded Nat field bytes, cursor after the poll and net backend cycles
 128,000  cursor 1   351,173,152   pass
 256,000  cursor 1   676,351,102   pass, exact receiver value
 512,000  cursor 1 1,326,482,022   pass, exact receiver value
-1,500,000 cursor 1 3,834,572,378  pass, notification omitted by existing size ceiling
-1,900,000 cursor 1 4,851,555,584  pass, notification omitted by existing size ceiling
+1,500,000 cursor 1 3,834,572,378  backend progress; delivery value unverified
+1,900,000 cursor 1 4,851,555,584  backend progress; delivery value unverified
 256,000 no watcher: cursor 1, 322,810,340 cycles, pass.
 The prior Candid 0.10.29 watched 256,000-byte case exhausted 40 billion instructions with cursor 0.
 A 1,000,000-byte receiver debug query lost its PocketIC server connection after backend cursor commit; it is not an exact-value pass.
