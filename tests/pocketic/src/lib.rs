@@ -5209,7 +5209,8 @@ mod tests {
         assert!((1..=1_900_000).contains(&bytes));
         let env = Env::new_two_ledgers_for_capacity()?;
         env.poll()?;
-        if std::env::var_os("EH_NAT_NO_WATCHERS").is_none() {
+        let watched = std::env::var_os("EH_NAT_NO_WATCHERS").is_none();
+        if watched {
             env.admit(512, None, 1_000_000_000)?;
         }
         let marker = candid::Nat::from(123_456_789_123_456_789_123_456_789u128);
@@ -5265,6 +5266,18 @@ mod tests {
         );
         outcome?;
         assert_eq!(state.observed_next_block, index + 1);
+        // Larger results are checked for cursor progress; querying the full
+        // receiver payload through PocketIC can exhaust the simulator host.
+        if watched && bytes <= 512_000 {
+            let mut exact_amount = candid::Nat::from(1u8);
+            exact_amount.0 <<= 7 * (bytes - 1);
+            env.wait_for_matches(&[PokeMatch {
+                subject: env.subscriber,
+                target: WatchTarget::Subaccount(512),
+                first_block_index: index,
+                max_amount: exact_amount,
+            }])?;
+        }
         Ok(())
     }
 

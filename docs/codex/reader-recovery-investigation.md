@@ -821,3 +821,94 @@ reducing page length cannot solve this case. The allocator finding and the
 other previously listed targeted gates also remain open. Therefore this
 phase stops here. No larger-page or adaptive-size work, canonical release
 candidate, merge or deployment is justified by the current evidence.
+
+### Upstream Candid correction under review
+
+The preceding conclusion describes the pinned Candid 0.10.29 build. DFINITY's
+Candid 0.10.31 release replaced the quadratic large Nat/Int conversion with a
+linear-time conversion without changing the wire format. This branch now pins
+the released Candid 0.10.41 and matching `candid_derive`. The lockfile also
+replaces Candid's `binread` pair with `binrw` and adds its `array-init` and
+`bytemuck` dependencies. The CDK, timers, Rust toolchain and generic ICRC-3
+reader bounds are unchanged. The dependency security scan must remain a
+release gate.
+
+The same pre-encoded replicated ICRC-3 reply fixture, mock Ledger and
+`opt-level=2` debug backend produced these results. Net cycles include the
+whole local poll and are not isolated instructions for one conversion:
+
+| Nat encoding | Candid 0.10.29 watched | Candid 0.10.41 watched | Outcome with 0.10.41 |
+|---:|---:|---:|---|
+| 64,000 bytes | 14,696,225,280 cycles | 188,783,848 cycles | Cursor committed |
+| 128,000 bytes | 58,027,431,302 cycles | 351,173,152 cycles | Cursor committed |
+| 256,000 bytes | 40-billion-instruction failure | 676,351,102 cycles | Cursor committed; exact Nat received |
+| 512,000 bytes | Not tested | 1,326,482,022 cycles | Cursor committed; exact Nat received |
+| 1,500,000 bytes | Not tested | 3,834,572,378 cycles | Cursor committed; notification exceeds the existing size ceiling |
+| 1,900,000 bytes | Not tested | 4,851,555,584 cycles | Cursor committed; notification exceeds the existing size ceiling |
+
+The 256,000-byte control without a watcher used 322,810,340 cycles with the
+new dependency. The exact-value checks required rebuilding the mock subscriber
+with Candid 0.10.41: its previous decoder exhausted its own 5-billion
+instruction query limit at 256,000 bytes. A 1,000,000-byte exact-value debug
+query caused the PocketIC server connection to close; its backend cursor had
+already committed. That simulator failure is retained and is not counted as a
+successful exact-value check. The 512,000-byte result is the largest verified
+subscriber payload. The 1,900,000-byte reply is the largest tested replicated
+response, below the fixture's 2 MiB ceiling. Raw receipts are retained outside
+the repository in `legacy-icp-recovery-evidence/candid-0.10.41-nat-*.log`.
+
+This controlled dependency substitution resolves the reproduced 256,000-byte
+watched-block progress failure without changing matching or scratch storage.
+It does not establish a guarantee for every physically encodable Nat or every
+subscriber population. The 1.5 MB best-effort notification ceiling and
+remaining allocator, upgrade and recovery checks remain separate review items.
+
+### Focused safety and predecessor replay with Candid 0.10.41
+
+The existing PocketIC regressions passed for orphaned durable poll ownership,
+repeated size-one exhaustion, persistent scratch cleanup faults, watcher
+continuation exhaustion and reserve-limited global dispatch. These include
+delayed autonomous recovery from genuinely exhausted messages; they do not
+prove that an intrinsically unprocessable single operation will eventually
+become processable. No new production continuation or storage machinery was
+added by this correction.
+
+The exact deployed 512-block predecessor was replayed against a local
+`opt-level=2` production-surface candidate. Both completed equivalent fixed
+rounds. Values below are net local cycle-balance changes, including the
+supervisor and other work, not isolated instruction charges:
+
+| Appended irrelevant blocks | Predecessor cycles | Candidate cycles | Difference |
+|---:|---:|---:|---:|
+| 0 | 31,849,907 | 42,509,048 | +33.5% |
+| 1 | 32,638,869 | 43,371,756 | +32.9% |
+| 234 | 72,990,938 | 84,326,152 | +15.5% |
+| 500 | 119,135,000 | 131,198,804 | +10.1% |
+| 1,100 | 237,018,595 | 250,776,527 | +5.8% |
+
+The first row represents a scheduled near-tip poll with fixed supervisory
+overhead; the larger rows represent catch-up and have the same final block
+progress. The Candid correction changes little in these ordinary small-Nat
+workloads. This replay does not isolate dense admissions or fanout costs.
+The raw receipt is `candid-0.10.41-predecessor-replay.log` in the retained
+local evidence directory.
+
+The in-flight Historian upgrade regression passed its cursor, subscription
+and abandoned-hint assertions with the corrected dependency, but the old
+callback logged the pinned CDK's `CallFutureState` trap and two `dlmalloc`
+assertions in each of two identical runs. The same fixture, test binary and
+mock modules with the earlier coalesced Candid 0.10.29 backend logged callback
+traps without allocator assertions in a matched run. An initial new-Candid
+run used an ordinary frozen Historian by mistake and failed to reach the
+required gate; that fixture error is retained separately. The corrected
+fixtures are `candid-0.10.41-upgrade-inflight-corrected-fixture.log`,
+`candid-0.10.41-upgrade-inflight-repeat.log`, and
+`candid-0.10.29-upgrade-same-fixture.log` in the local evidence directory.
+
+The callback trap follows from an asynchronous reply arriving after upgrade
+has removed its old call state. The allocator assertions have not been
+attributed to Candid, CDK cleanup, the Rust Wasm allocator or PocketIC. Passing
+state assertions alone do not establish that this upgrade path is safe.
+This is an unresolved safety-review blocker. Do not treat the dependency fix
+as a completed execution-safety release, produce canonical release artifacts,
+merge, or deploy pending a focused lifecycle resolution and independent review.

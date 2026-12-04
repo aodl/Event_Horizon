@@ -1,0 +1,32 @@
+Controlled local PocketIC results, 2026-12-04
+Source before this correction: 95b9ac222019e9dc39ad345a3b97ac08ac3d6a81
+Backend fixture: opt-level=2 debug Wasm, SHA-256 235260a427e18121d031af28373e2a90a5c717b6a33de2614df7fcae572a9e84
+Production-surface local comparison Wasm: SHA-256 0f93b4f38322e78c5d40493ff831c050d1c5f1ac02b167dcbe7c25eecae27015
+Replicated mock subscriber with Candid 0.10.41: SHA-256 5c7d079a993defebe3eb79564dbc6e8cb6eb74f19c7c45c6d48b7de711f990dd
+
+The pre-encoded ICRC-3 reply fixture exercises the ordinary replicated backend reader.
+Values are encoded Nat field bytes, cursor after the poll and net backend cycles:
+64,000   cursor 1   188,783,848   pass
+128,000  cursor 1   351,173,152   pass
+256,000  cursor 1   676,351,102   pass, exact receiver value
+512,000  cursor 1 1,326,482,022   pass, exact receiver value
+1,500,000 cursor 1 3,834,572,378  pass, notification omitted by existing size ceiling
+1,900,000 cursor 1 4,851,555,584  pass, notification omitted by existing size ceiling
+256,000 no watcher: cursor 1, 322,810,340 cycles, pass.
+The prior Candid 0.10.29 watched 256,000-byte case exhausted 40 billion instructions with cursor 0.
+A 1,000,000-byte receiver debug query lost its PocketIC server connection after backend cursor commit; it is not an exact-value pass.
+
+Focused regression outcomes, each on a local controlled PocketIC instance:
+orphaned durable poll generation: pass
+repeated size-one exhaustion: pass
+persistent scratch cleanup fault: pass
+watcher continuation exhaustion: pass
+reserve-limited global fanout: pass
+in-flight upgrade state assertions with the correct gated Historian: pass twice
+in-flight upgrade diagnostics on both new-Candid runs: one CDK CallFutureState callback trap, two dlmalloc assertions
+matched old-Candid coalesced build with the same test binary and mock fixture: callback traps, no dlmalloc assertion
+
+Backend unit tests: 111 passed, 0 failed.
+Formatting, repository static checks, source manifest verification, production export audit and complete dependency security gate: passed.
+The full PocketIC matrix, warnings-denied Clippy and exact deployed-predecessor upgrade scenario are not complete.
+Allocator assertions remain an unresolved safety-review blocker. This is an incomplete draft, not a production release.
