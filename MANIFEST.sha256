@@ -250,6 +250,8 @@ dd20c34b9adae75fd170e6d6e2876225a98f4f6b653a57fdf2d000009b098d15  docs/codex/cyc
 d50cc06ab4308043417339866d0937b4d9a6ea149b5f47ee6ca1e0348b1bf5f3  docs/codex/decision-required-cmc-ambiguous-transfer-expiry.md
 55c05d059fa416f1c5bc7419c3d73434302f53e300da730ef6a9fe7ef74450fb  docs/codex/developer-experience-validation.md
 55f3639be8be63174a086e54f3dab8dd196b62bbd62a327e2dde2c64d0bb2495  docs/codex/evidence/candid-0.10.41-validation.txt
+bc15177ad4aae27a0aba5b695f61be0916cb7a5f906c153821f9630b0957b1b2  docs/codex/evidence/legacy-icp-adaptive-matrix.txt
+4366f0ef3b27560675c763fc9a57e1fa0813805ca3191234dbc04f32172b67c5  docs/codex/evidence/legacy-icp-adaptive-validation.txt
 e9ea1e198d236de08cafac617bef306ce998723e19836a2c2f25c5c628e4c638  docs/codex/evidence/preencoded-nat-128k.log
 02326e76d52077dcbadbe4de6e35c4f8152a3d323dd7272b4803a7ea8f320fbc  docs/codex/evidence/preencoded-nat-256k-cursor.log
 e23f20c9fb4e3c394365c8ee8cb6fc9aa491d88be41017373693822cfd3602dc  docs/codex/evidence/preencoded-nat-256k-unwatched.log
@@ -299,7 +301,7 @@ b0fab0611e68873852e8fc0dabac6fc55cb752372a8b15bdb85c6c9262b41bb9  docs/codex/leg
 9b3df9f28f901d4d0d44f2bb2149c04ec562e9b56bc27bc28f639141215d8049  docs/codex/legacy-icp-adaptive-data/official-full-512.log
 b1c72054742cbd3150861afe73a81a8ab4a777cf4f964a3cedc4906b42e6d811  docs/codex/legacy-icp-adaptive-data/registry-accepted-vs-adaptive.txt
 0cde12a1f24205cf205322cb844405d6c3ec9f7b73605e25e308f1bf2ace6649  docs/codex/legacy-icp-adaptive-data/replay.csv
-f0f2f335f3201d71087c6bb3bb9dc19fefa322b7e2c685ee38ceb21bb8a730c5  docs/codex/legacy-icp-adaptive-review.md
+3ee7a896b531d5af1e5dd6f3daaf1c5a73f83029328a6c9d46f5aa87bd4c26ba  docs/codex/legacy-icp-adaptive-review.md
 e6dfddc189cbccd077619d38c02ac19f324e915f7fbb086e77a43042f62d53ff  docs/codex/legacy-icp-page-data/README.md
 1dd9df894d5f1061307ceeaf67548913973622b09a05ea5130e7763c66022ba0  docs/codex/legacy-icp-page-data/build-info.json
 006986a309a4ac340769ea9eeb3e56254c0b797c77ddda4a67975106182419c2  docs/codex/legacy-icp-page-data/legacy_catch_up.rs.txt

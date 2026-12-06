@@ -51,6 +51,12 @@ Subnet update counts and stable allocation matched for every pair. A separate [p
 
 This stepped policy uses the controlled comparative evidence as its performance decision. It does not infer benefit from the hourly end-to-end latency benchmark or treat every successful large request as faster. Healthy near-tip polls stay at 512 until sustained full live work makes exploration useful. A previously promoted 1,024 limit can encounter a future archive split, where the local cycle result may be worse than 512. Adding a routing predictor or a runtime optimiser is not justified by the current evidence. PocketIC wall-clock time does not predict mainnet inter-subnet round trips.
 
+## Candidate validation
+
+The [validation record](evidence/legacy-icp-adaptive-validation.txt) gives the exact focused results, broad-matrix accounting, initial failure causes, reruns, CI run IDs and retained raw-receipt checksums. All 168 currently applicable PocketIC scenarios have a passing candidate execution: 159 of the initial 166-case broad run passed immediately, seven passed focused reruns, and the two new adaptive scenarios passed separately. Six initial failures were caused by selecting the ordinary frozen Historian where a controlled gate was required. The remaining initial failure reached its latency-upgrade pending-state assertion after the scheduled sample had already completed; an isolated rerun passed. A clean final matrix with correct per-case fixtures remains release-acceptance work.
+
+Locked unit tests, warnings-denied Clippy, formatting, static checks, Candid validation, production export audit, dependency security and source-manifest verification passed. On the implementation revision `0bf311bebae7f1598f378fd9d2e523a439b2653a`, all three hosted workflows passed. The only correction after the first policy commit marked the two new PocketIC tests as ignored for explicit isolated execution; it changed no production source or assertion.
+
 ## Release qualifications carried forward
 
 The accepted bounded-reader safety work and supported upgrade contract remain as documented in [reader-recovery-investigation.md](reader-recovery-investigation.md). Backend upgrades are supported by stop, confirm fully `stopped`, argument-free upgrade, start and verify. Running in-flight upgrade callback/allocator diagnostics are retained as an unsupported lifecycle limitation, not claimed fixed. Permanent Ledger failures, insufficient cycles, physical storage limits and a platform unable to execute recovery messages remain outside the autonomous liveness guarantee.
