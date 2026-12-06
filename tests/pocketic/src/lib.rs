@@ -54,8 +54,19 @@ mod tests {
         }
         if package == "mock-historian" && features == Some("interleaving_gate") {
             if let Some(path) = std::env::var_os("EH_TEST_HISTORIAN_GATE_WASM") {
-                return std::fs::read(&path)
+                let bytes = std::fs::read(&path)
                     .with_context(|| format!("historian gate {}", PathBuf::from(path).display()));
+                if let Ok(bytes) = &bytes {
+                    let _ = cache.set(bytes.clone());
+                }
+                return bytes;
+            }
+        }
+        // A test that requested the gate first must keep that exact variant
+        // when its environment is subsequently installed with features=None.
+        if features != Some("interleaving_gate") {
+            if let Some(bytes) = cache.get() {
+                return Ok(bytes.clone());
             }
         }
         if package.starts_with("mock-") && features != Some("interleaving_gate") {
@@ -64,14 +75,6 @@ mod tests {
                     PathBuf::from(directory).join(format!("{}.wasm", package.replace('-', "_")));
                 return std::fs::read(&path)
                     .with_context(|| format!("frozen fixture {}", path.display()));
-            }
-        }
-        // The Historian's interleaving-gate variant shares a package name and
-        // output path with the ordinary fixture. Never serve the ordinary
-        // OnceLock bytes to a gate request or cache gate bytes as ordinary.
-        if features != Some("interleaving_gate") {
-            if let Some(bytes) = cache.get() {
-                return Ok(bytes.clone());
             }
         }
         let root = workspace_root()?;
@@ -100,9 +103,7 @@ mod tests {
             package.replace('-', "_")
         ));
         let bytes = std::fs::read(&path).with_context(|| format!("read {}", path.display()))?;
-        if features != Some("interleaving_gate") {
-            let _ = cache.set(bytes.clone());
-        }
+        let _ = cache.set(bytes.clone());
         Ok(bytes)
     }
 
