@@ -323,7 +323,7 @@ fn stopped_upgrade_drains_held_historian_and_resumes_polling() -> Result<()> {
     env.pic.start_canister(env.event_horizon, Some(controller))
         .map_err(|error| anyhow!("restart: {error:?}"))?;
     update::<_, ()>(&env.pic, env.event_horizon, "debug_start_schedulers", ())?;
-    assert!(env.state()?.observed_next_block >= first + 1);
+    assert!(env.state()?.observed_next_block > first);
     assert!(env.subscription(7)?.is_some());
     let later = env.append(
         account_id(env.subscriber_second, [0; 32]),

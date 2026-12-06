@@ -3480,8 +3480,7 @@ mod tests {
         println!(
             "{}",
             logs.lines()
-                .filter(|line| line.contains("SCRATCH_DELETE_INSTRUCTIONS"))
-                .next_back()
+                .rfind(|line| line.contains("SCRATCH_DELETE_INSTRUCTIONS"))
                 .unwrap()
         );
         env.append_observed(
