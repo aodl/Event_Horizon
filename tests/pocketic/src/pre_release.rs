@@ -24,6 +24,24 @@ fn observed_54d8b4b_upgrade_preserves_a_pending_surplus_plan() -> Result<()> {
     populated_upgrade_rehearsal(true, true)
 }
 
+fn stopped_upgrade(env: &Env, bytes: Vec<u8>) -> Result<()> {
+    env.pic
+        .stop_canister(env.event_horizon, None)
+        .map_err(|error| anyhow!("stop historical backend: {error:?}"))?;
+    let status = env
+        .pic
+        .canister_status(env.event_horizon, None)
+        .map_err(|error| anyhow!("historical backend status: {error:?}"))?;
+    assert_eq!(format!("{:?}", status.status), "Stopped");
+    env.pic
+        .upgrade_canister(env.event_horizon, bytes, candid::encode_args(())?, None)
+        .map_err(|error| anyhow!("observed-version upgrade: {error:?}"))?;
+    env.pic
+        .start_canister(env.event_horizon, None)
+        .map_err(|error| anyhow!("restart historical backend: {error:?}"))?;
+    Ok(())
+}
+
 fn populated_upgrade_rehearsal(surplus: bool, transfer_pending: bool) -> Result<()> {
     #[derive(CandidType, Deserialize, Debug)]
     struct HistoricalMetadata {
@@ -147,9 +165,7 @@ fn populated_upgrade_rehearsal(surplus: bool, transfer_pending: bool) -> Result<
     }
     transitions.push(candidate);
     for bytes in transitions {
-        env.pic
-            .upgrade_canister(env.event_horizon, bytes, candid::encode_args(())?, None)
-            .map_err(|e| anyhow!("observed-version upgrade: {e:?}"))?;
+        stopped_upgrade(&env, bytes)?;
         for _ in 0..60 {
             env.pic.tick();
         }
@@ -225,7 +241,10 @@ fn populated_upgrade_rehearsal(surplus: bool, transfer_pending: bool) -> Result<
     for _ in 0..100 {
         env.pic.tick();
     }
-    env.upgrade_with_debug_wasm(wasm(
+    // Keep the final debug inspection within the same supported lifecycle.
+    env.pic.advance_time(std::time::Duration::from_secs(300));
+    env.pic.tick();
+    stopped_upgrade(&env, wasm(
         &EVENT_HORIZON_WASM,
         "event-horizon",
         Some("debug_api"),
