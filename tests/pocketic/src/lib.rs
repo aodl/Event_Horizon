@@ -284,7 +284,7 @@ mod tests {
         requested_start: u64,
         conflicting: bool,
     }
-    #[derive(CandidType, Deserialize, Debug)]
+    #[derive(CandidType, Deserialize, Debug, PartialEq)]
     struct InstanceInfo {
         observed_ledger: Principal,
         observed_profile: Option<ObservedProfile>,
@@ -293,7 +293,7 @@ mod tests {
         surplus_canister: Option<Principal>,
         icp_admission_notifier: Option<Principal>,
     }
-    #[derive(CandidType, Deserialize, Debug)]
+    #[derive(CandidType, Deserialize, Debug, PartialEq)]
     struct ObservedProfile {
         symbol: String,
         decimals: u8,
@@ -7537,7 +7537,7 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "builds wasm and runs PocketIC"]
+    #[ignore = "stopped upgrade retains pending CMC funding recovery"]
     fn cmc_processing_survives_upgrade_and_resumes_same_notification() -> Result<()> {
         let env = Env::new()?;
         env.set_liquid_cycles_override(Some(200_000_000_000_000))?;
@@ -7565,7 +7565,19 @@ mod tests {
         assert!(pending.contains("NotifyPending"));
         assert!(pending.contains("planned_surplus: Some(PlannedSurplus"));
         assert!(pending.contains("amount_e8s: 94981000"));
+        let controller = env.pic.get_controllers(env.event_horizon)[0];
+        env.pic
+            .stop_canister(env.event_horizon, Some(controller))
+            .map_err(|error| anyhow!("stop pending CMC backend: {error:?}"))?;
+        let status = env
+            .pic
+            .canister_status(env.event_horizon, Some(controller))
+            .map_err(|error| anyhow!("pending CMC status: {error:?}"))?;
+        assert_eq!(format!("{:?}", status.status), "Stopped");
         env.upgrade_same_debug_wasm()?;
+        env.pic
+            .start_canister(env.event_horizon, Some(controller))
+            .map_err(|error| anyhow!("restart pending CMC backend: {error:?}"))?;
         assert_eq!(env.state()?.cmc_state, pending);
         update::<_, ()>(&env.pic, env.cmc, "debug_set_behavior", CmcBehavior::Ok)?;
         env.fund()?;
@@ -8728,6 +8740,104 @@ mod tests {
             tick();
             assert_eq!(reads()?, 3, "coalesced wakes advance the ordinary timer");
         }
+        Ok(())
+    }
+
+    #[test]
+    #[ignore = "stops while a generic Ledger response and supervised continuation are outstanding"]
+    fn stopped_upgrade_drains_held_generic_ledger_response() -> Result<()> {
+        use pocket_ic::common::rest::RawEffectivePrincipal;
+
+        #[derive(CandidType)]
+        struct StopArgs {
+            canister_id: Principal,
+        }
+
+        let held_ledger = wasm(
+            &OnceLock::new(),
+            "mock-icrc3-ledger",
+            Some("interleaving_gate"),
+        )?;
+        let env = Env::new_two_ledgers()?;
+        let pic = &env.pic;
+        pic.reinstall_canister(env.observed_ledger, held_ledger, vec![], None)
+            .map_err(|error| anyhow!("held Ledger install: {error:?}"))?;
+        env.poll()?;
+        let block = env.append_observed(
+            account_id(env.subscriber_second, [0; 32]),
+            account_id(env.subscriber, numbered(7)),
+            1,
+            None,
+        )?;
+        update::<_, ()>(pic, env.observed_ledger, "debug_blocks_gate", true)?;
+        env.set_scheduler_liquid_cycles_override(Some(2_000_000_000_000))?;
+        update::<_, ()>(pic, env.event_horizon, "debug_start_schedulers", ())?;
+        for _ in 0..60 {
+            if query::<_, bool>(pic, env.observed_ledger, "debug_blocks_gate_entered", ())? {
+                break;
+            }
+            pic.tick();
+        }
+        assert!(query::<_, bool>(
+            pic,
+            env.observed_ledger,
+            "debug_blocks_gate_entered",
+            ()
+        )?);
+        assert_eq!(env.state()?.observed_next_block, block);
+
+        let controller = pic.get_controllers(env.event_horizon)[0];
+        let status = || -> Result<String> {
+            Ok(format!(
+                "{:?}",
+                pic.canister_status(env.event_horizon, Some(controller))
+                    .map_err(|error| anyhow!("backend status: {error:?}"))?
+                    .status
+            ))
+        };
+        let stop = pic
+            .submit_call_with_effective_principal(
+                Principal::management_canister(),
+                RawEffectivePrincipal::CanisterId(env.event_horizon.as_slice().to_vec()),
+                controller,
+                "stop_canister",
+                encode_one(StopArgs {
+                    canister_id: env.event_horizon,
+                })?,
+            )
+            .map_err(|error| anyhow!("submit stop: {error:?}"))?;
+        for _ in 0..30 {
+            if status()? == "Stopping" {
+                break;
+            }
+            pic.tick();
+        }
+        assert_eq!(status()?, "Stopping");
+        update::<_, ()>(pic, env.observed_ledger, "debug_blocks_gate", false)?;
+        for _ in 0..60 {
+            if status()? == "Stopped" {
+                break;
+            }
+            pic.tick();
+        }
+        assert_eq!(status()?, "Stopped");
+        pic.await_call_no_ticks(stop)
+            .map_err(|error| anyhow!("stop response: {error:?}"))?;
+        env.upgrade_same_debug_wasm()?;
+        pic.start_canister(env.event_horizon, Some(controller))
+            .map_err(|error| anyhow!("restart: {error:?}"))?;
+        update::<_, ()>(pic, env.event_horizon, "debug_start_schedulers", ())?;
+        pic.advance_time(std::time::Duration::from_secs(3_601));
+        for _ in 0..60 {
+            if env.state()?.observed_next_block == block + 1 {
+                break;
+            }
+            pic.tick();
+        }
+        assert_eq!(env.state()?.observed_next_block, block + 1);
+        let logs = env.public_logs()?;
+        assert!(!logs.contains("CallFutureState"), "{logs}");
+        assert!(!logs.contains("dlmalloc"), "{logs}");
         Ok(())
     }
 

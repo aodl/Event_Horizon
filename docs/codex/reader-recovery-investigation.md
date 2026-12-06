@@ -951,3 +951,37 @@ pricing callback, or a direct stopped upgrade from the exact deployed
 production module. Those remain review qualifications, alongside the wider
 reader safety matrix. No production method, stable field or upgrade flag was
 introduced for this investigation.
+
+#### Supported-upgrade follow-up
+
+The exact installed 512-block predecessor (`8514fd7d...171485d0`) was
+rehearsed against the current candidate in PocketIC. A stopped, argument-free
+production-Wasm upgrade retained its public instance profile, pricing, a
+recorded demonstration result and the existing worker caller. After restart,
+the production scheduler processed another appended Ledger block. A separate
+official ICP Ledger fixture exercised a pending automated measurement across
+the same exact-predecessor upgrade: the reader completed that measurement,
+the daily history and public result survived, both prepared local worker
+callers remained accepted, and the restored timers did not submit another
+test in the same UTC hour. A subsequent ordinary timer cycle submitted and
+processed the next measurement. These tests use a local validation Wasm, not
+a canonical release artifact.
+
+The held generic ICRC-3 Ledger fixture also stopped the backend while a
+supervised reader continuation awaited a Ledger response. The management
+status remained `stopping` until the response was released, then became
+`stopped`. The existing pending-CMC fixture now uses the supported stopped
+upgrade and confirms that its planned notification and surplus transfer
+resume without a duplicate payment. Together with the earlier held-Historian
+case, these cover representative Ledger retrieval, nested reader continuation,
+admission and funding recovery paths. The tests do not claim to cover every
+interleaving of one-way notification dispatch or every external failure.
+
+The checked `icp-cli` 1.2.0 help supports `icp canister stop`, management
+`status`, `icp deploy --mode upgrade --no-create`, and `icp canister start`.
+The [operational procedure](../operations/deployment.md#deploy-canonical-artifacts)
+requires an observed fully `stopped` status before upgrade and verifies normal
+operation after restart. A canister that remains `stopping` is not ready for
+upgrade. The running in-flight upgrade callback and allocator diagnostics
+remain retained as an unsupported lifecycle limitation. No production
+precondition, maintenance API or cancellation mechanism was added.

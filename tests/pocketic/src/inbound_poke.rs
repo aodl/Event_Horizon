@@ -384,6 +384,87 @@ fn stopped_idle_upgrade_preserves_state_and_resumes_polling() -> Result<()> {
 }
 
 #[test]
+#[ignore = "stopped upgrade from the exact deployed 512-block production module"]
+fn exact_deployed_predecessor_stopped_upgrade_preserves_public_state() -> Result<()> {
+    #[derive(CandidType)]
+    struct ProductionInit {
+        observed_ledger: Principal,
+        sns_root: Option<Principal>,
+        surplus_canister: Option<Principal>,
+        icp_admission_notifier: Option<Principal>,
+        allowed_poke_callers: Option<Vec<Principal>>,
+    }
+
+    let predecessor = std::fs::read(std::env::var("EH_PREDECESSOR_BACKEND_WASM")?)?;
+    assert_eq!(
+        format!("{:x}", Sha256::digest(&predecessor)),
+        "8514fd7d1612c367f77398fbab167e40e043e2cc02b01ce4d91af932171485d0"
+    );
+    let candidate = std::fs::read(std::env::var("EH_CANDIDATE_BACKEND_WASM")?)?;
+    let env = Env::with_anchors(
+        wasm(&EVENT_HORIZON_WASM, "event-horizon", Some("debug_api"))?,
+        200_000_000_000_000,
+        false,
+        false,
+        false,
+        true,
+    )?;
+    let pic = &env.pic;
+    let backend = pic.create_canister();
+    pic.add_cycles(backend, 200_000_000_000_000);
+    let caller = Principal::self_authenticating([44]);
+    pic.install_canister(
+        backend,
+        predecessor,
+        encode_one(ProductionInit {
+            observed_ledger: env.ledger,
+            sns_root: None,
+            surplus_canister: None,
+            icp_admission_notifier: None,
+            allowed_poke_callers: Some(vec![caller]),
+        })?,
+        None,
+    );
+    for _ in 0..30 { pic.tick(); }
+    let instance_before: InstanceInfo = query(pic, backend, "get_instance", ())?;
+    let pricing_before: Pricing = query(pic, backend, "get_pricing", ())?;
+    let first = env.append(
+        account_id(Principal::from_slice(&[91, 1]), [0; 32]),
+        account_id(backend, [0; 32]),
+        1,
+        None,
+    )?;
+    worker_poke(pic, backend, caller)?;
+    wait_for_poke_test(pic, "pre-upgrade production observation", || {
+        Ok(query::<_, Option<candid::Reserved>>(pic, backend, "get_demo_result", first)?.is_some())
+    })?;
+    let controller = pic.get_controllers(backend)[0];
+    pic.stop_canister(backend, Some(controller))
+        .map_err(|error| anyhow!("stop predecessor: {error:?}"))?;
+    let stopped = pic.canister_status(backend, Some(controller))
+        .map_err(|error| anyhow!("predecessor status: {error:?}"))?;
+    assert_eq!(format!("{:?}", stopped.status), "Stopped");
+    pic.upgrade_canister(backend, candidate, encode_one(())?, Some(controller))
+        .map_err(|error| anyhow!("upgrade predecessor: {error:?}"))?;
+    pic.start_canister(backend, Some(controller))
+        .map_err(|error| anyhow!("restart predecessor: {error:?}"))?;
+    assert_eq!(query::<_, InstanceInfo>(pic, backend, "get_instance", ())?, instance_before);
+    assert_eq!(query::<_, Pricing>(pic, backend, "get_pricing", ())?, pricing_before);
+    assert!(query::<_, Option<candid::Reserved>>(pic, backend, "get_demo_result", first)?.is_some());
+    let later = env.append(
+        account_id(Principal::from_slice(&[91, 2]), [0; 32]),
+        account_id(backend, [0; 32]),
+        1,
+        None,
+    )?;
+    worker_poke(pic, backend, caller)?;
+    wait_for_poke_test(pic, "post-upgrade production observation", || {
+        Ok(query::<_, Option<candid::Reserved>>(pic, backend, "get_demo_result", later)?.is_some())
+    })?;
+    Ok(())
+}
+
+#[test]
 #[ignore = "holds an actual scheduled poll beyond its pinned ICP boundary"]
 fn canonical_worker_pokes_follow_the_pinned_boundary_without_overlapping() -> Result<()> {
     use std::time::Duration;
