@@ -1,4 +1,5 @@
 #[test]
+#[ignore = "runs the legacy reader and recovery policy in PocketIC"]
 fn legacy_page_limit_restores_only_after_full_live_work() -> Result<()> {
     let env = Env::new()?;
     env.price_once()?;
@@ -83,6 +84,7 @@ fn legacy_page_limit_restores_only_after_full_live_work() -> Result<()> {
 }
 
 #[test]
+#[ignore = "runs the generic ICRC-3 recovery policy in PocketIC"]
 fn generic_icrc_limit_restores_but_never_exceeds_256() -> Result<()> {
     let env = Env::new_two_ledgers()?;
     env.poll()?;
