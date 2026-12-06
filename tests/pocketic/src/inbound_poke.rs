@@ -265,6 +265,125 @@ fn upgrade_abandons_incomplete_poll_scratch_and_recovers_from_committed_cursor()
 }
 
 #[test]
+#[ignore = "stops with a held Historian reply before an argument-free upgrade"]
+fn stopped_upgrade_drains_held_historian_and_resumes_polling() -> Result<()> {
+    use pocket_ic::common::rest::RawEffectivePrincipal;
+    use std::time::Duration;
+
+    #[derive(CandidType)]
+    struct StopArgs {
+        canister_id: Principal,
+    }
+
+    let (env, callers) = canonical_worker_environment()?;
+    env.admit(7, None, 10 * ICP_E8S)?;
+    set_poke_historian_gate(&env, true)?;
+    let first = env.append(
+        account_id(env.subscriber_second, [0; 32]),
+        account_id(env.subscriber, numbered(7)),
+        10,
+        None,
+    )?;
+    env.append_account_admission_for(env.subscriber, 8, None, 10 * ICP_E8S)?;
+    update::<_, ()>(&env.pic, env.event_horizon, "debug_start_schedulers", ())?;
+    worker_poke(&env.pic, env.event_horizon, callers[0])?;
+    wait_for_poke_test(&env.pic, "held Historian reply", || {
+        Ok(poke_historian_gate(&env)?.entered > 0 && poke_historian_gate(&env)?.waiting)
+    })?;
+    assert_eq!(env.state()?.observed_next_block, first + 1);
+
+    let controller = env.pic.get_controllers(env.event_horizon)[0];
+    let stop = env.pic.submit_call_with_effective_principal(
+        Principal::management_canister(),
+        RawEffectivePrincipal::CanisterId(env.event_horizon.as_slice().to_vec()),
+        controller,
+        "stop_canister",
+        encode_one(StopArgs { canister_id: env.event_horizon })?,
+    ).map_err(|error| anyhow!("submit stop: {error:?}"))?;
+    wait_for_poke_test(&env.pic, "stopping status", || {
+        let status = env.pic.canister_status(env.event_horizon, Some(controller))
+            .map_err(|error| anyhow!("status while stopping: {error:?}"))?;
+        Ok(format!("{:?}", status.status) == "Stopping")
+    })?;
+    for _ in 0..3 {
+        env.pic.tick();
+    }
+    let held_status = env.pic.canister_status(env.event_horizon, Some(controller))
+        .map_err(|error| anyhow!("status with held reply: {error:?}"))?;
+    assert_eq!(format!("{:?}", held_status.status), "Stopping");
+    set_poke_historian_gate(&env, false)?;
+    wait_for_poke_test(&env.pic, "fully stopped status", || {
+        let status = env.pic.canister_status(env.event_horizon, Some(controller))
+            .map_err(|error| anyhow!("status while draining: {error:?}"))?;
+        Ok(format!("{:?}", status.status) == "Stopped")
+    })?;
+    env.pic.await_call_no_ticks(stop).map_err(|error| anyhow!("stop response: {error:?}"))?;
+
+    env.upgrade_same_debug_wasm()?;
+    env.pic.start_canister(env.event_horizon, Some(controller))
+        .map_err(|error| anyhow!("restart: {error:?}"))?;
+    update::<_, ()>(&env.pic, env.event_horizon, "debug_start_schedulers", ())?;
+    assert!(env.state()?.observed_next_block >= first + 1);
+    assert!(env.subscription(7)?.is_some());
+    let later = env.append(
+        account_id(env.subscriber_second, [0; 32]),
+        account_id(env.subscriber, numbered(7)),
+        11,
+        None,
+    )?;
+    env.pic.advance_time(Duration::from_secs(3_601));
+    wait_for_poke_test(&env.pic, "post-upgrade autonomous progress", || {
+        Ok(env.state()?.observed_next_block > later)
+    })?;
+    assert!(env.subscription(8)?.is_some());
+    let logs = env.public_logs()?;
+    assert!(!logs.contains("CallFutureState"), "{logs}");
+    assert!(!logs.contains("dlmalloc"), "{logs}");
+    Ok(())
+}
+
+#[test]
+#[ignore = "stops an idle backend before an argument-free upgrade"]
+fn stopped_idle_upgrade_preserves_state_and_resumes_polling() -> Result<()> {
+    use std::time::Duration;
+
+    let (env, callers) = canonical_worker_environment()?;
+    env.admit(7, None, 10 * ICP_E8S)?;
+    let before = env.state()?;
+    let pricing_before = env.pricing()?;
+    let controller = env.pic.get_controllers(env.event_horizon)[0];
+    env.pic.stop_canister(env.event_horizon, Some(controller))
+        .map_err(|error| anyhow!("stop idle backend: {error:?}"))?;
+    let status = env.pic.canister_status(env.event_horizon, Some(controller))
+        .map_err(|error| anyhow!("stopped status: {error:?}"))?;
+    assert_eq!(format!("{:?}", status.status), "Stopped");
+    env.upgrade_same_debug_wasm()?;
+    env.pic.start_canister(env.event_horizon, Some(controller))
+        .map_err(|error| anyhow!("restart idle backend: {error:?}"))?;
+    assert_eq!(env.state()?.observed_next_block, before.observed_next_block);
+    assert!(env.subscription(7)?.is_some());
+    assert_eq!(env.pricing()?, pricing_before);
+    worker_poke(&env.pic, env.event_horizon, callers[0])?;
+    update::<_, ()>(&env.pic, env.event_horizon, "debug_start_schedulers", ())?;
+    env.price_once()?;
+    env.fund()?;
+    let later = env.append(
+        account_id(env.subscriber_second, [0; 32]),
+        account_id(env.subscriber, numbered(7)),
+        11,
+        None,
+    )?;
+    env.pic.advance_time(Duration::from_secs(3_601));
+    wait_for_poke_test(&env.pic, "idle-upgrade autonomous progress", || {
+        Ok(env.state()?.observed_next_block > later)
+    })?;
+    let logs = env.public_logs()?;
+    assert!(!logs.contains("CallFutureState"), "{logs}");
+    assert!(!logs.contains("dlmalloc"), "{logs}");
+    Ok(())
+}
+
+#[test]
 #[ignore = "holds an actual scheduled poll beyond its pinned ICP boundary"]
 fn canonical_worker_pokes_follow_the_pinned_boundary_without_overlapping() -> Result<()> {
     use std::time::Duration;

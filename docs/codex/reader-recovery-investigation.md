@@ -914,3 +914,40 @@ state assertions alone do not establish that this upgrade path is safe.
 This is an unresolved safety-review blocker. Do not treat the dependency fix
 as a completed execution-safety release, produce canonical release artifacts,
 merge, or deploy pending a focused lifecycle resolution and independent review.
+
+### Stopped-canister lifecycle investigation
+
+The IC management-canister specification recommends stopping canisters whose
+implementations cannot handle callbacks from the previous module after an
+upgrade. `stop_canister` first enters `stopping`, rejects new incoming calls,
+and continues processing responses. It reaches `stopped` only after outstanding
+responses drain. An `install_code` rejection is atomic. The supported operator
+procedure therefore checks actual `stopped` status before an argument-free
+upgrade, then restarts and verifies application progress.
+
+Two local PocketIC fixtures use the same Candid 0.10.41 debug backend and
+existing mocks. The idle fixture stops, confirms `stopped`, upgrades with `()`,
+restarts, retains its subscription, cursor and pricing, confirms its worker
+caller can still poke, completes the existing debug pricing and funding
+maintenance calls, and processes a newly appended block through the restored
+debug scheduler. The held-Historian fixture submits a management stop while a poll
+has committed an earlier prefix and awaits a deliberately held response. It
+observes `stopping` for three additional rounds, releases the response, then
+observes `stopped`. After an argument-free upgrade and restart, the old cursor
+and subscription survive, the staged admission completes, and a later block
+is processed without another worker poke. The debug build intentionally needs
+its existing `debug_start_schedulers` hook after upgrade; production
+`post_upgrade` calls `scheduler::start()` directly. Neither stopped-upgrade
+fixture emitted `CallFutureState` or `dlmalloc` diagnostics.
+
+The earlier *running* in-flight upgrade still reproduces the CDK callback
+trap and allocator assertions. Stopping avoids that lifecycle; it does not
+repair arbitrary in-flight upgrades. The held-response fixture also shows
+that an unresolved downstream call can keep the backend in `stopping`; a
+controller must not treat an accepted stop request as proof that upgrade is
+safe. These fixtures cover idle and a delayed Historian response. They do not
+yet establish drain behavior for every Ledger, notification, funding or
+pricing callback, or a direct stopped upgrade from the exact deployed
+production module. Those remain review qualifications, alongside the wider
+reader safety matrix. No production method, stable field or upgrade flag was
+introduced for this investigation.

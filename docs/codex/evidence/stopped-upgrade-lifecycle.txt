@@ -1,0 +1,37 @@
+Local PocketIC stopped-upgrade lifecycle investigation, 2026-12-06
+Starting PR head: 9fcc275df4eb22885a68626d802823215fb12786
+Backend: retained Candid 0.10.41 opt-level-2 debug fixture
+No production Wasm, public Candid, stable memory or deployment change.
+
+stopped_idle_upgrade_preserves_state_and_resumes_polling: PASS
+  stop_canister completed; canister_status = Stopped before upgrade.
+  Argument-free upgrade and restart succeeded.
+  Cursor, subscription and pricing retained; existing worker caller accepted.
+  Existing debug one-shot pricing and funding maintenance calls completed.
+  A later block advanced through the restored debug scheduler.
+  No CallFutureState or dlmalloc diagnostic in canister logs.
+
+stopped_upgrade_drains_held_historian_and_resumes_polling: PASS
+  Poll committed its first prefix and awaited a held Historian response.
+  stop_canister was submitted; status = Stopping for three further rounds.
+  Releasing the response allowed status = Stopped.
+  Argument-free upgrade and restart succeeded.
+  Retained subscription and cursor remained valid; the staged admission
+  completed and a later block advanced without an external worker poke.
+  No CallFutureState or dlmalloc diagnostic in canister logs.
+
+The existing running in-flight upgrade fixture remains retained separately:
+it passed state assertions but logged a CDK callback trap and two dlmalloc
+assertions on two matched Candid 0.10.41 runs. Stopping excludes that callback
+lifecycle; the allocator issue has not been claimed as repaired in general.
+
+The first stopped-upgrade fixture draft expected the cursor to remain at the
+pre-stop value. It actually advanced while the held response drained, as the
+platform specification permits. The assertion was corrected to require
+monotonic progress and a later post-restart block. A second draft expected
+automatic debug timers after upgrade; debug post_upgrade deliberately leaves
+schedulers manual. The fixture now invokes the existing debug scheduler hook,
+matching other repository upgrade tests. No production behavior changed.
+
+Scope limits: idle and held Historian response only. Other callback classes,
+exact deployed-predecessor upgrade and full safety matrix remain pending.

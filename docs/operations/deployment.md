@@ -283,12 +283,32 @@ different canister. Confirm the installed version and `icp deploy --help`
 before proceeding. If the option is unavailable, update or otherwise verify
 the deployment tooling; do not silently omit the flag.
 
-After separate authorisation, upgrade the existing backend, preserving state:
+The bounded reader can have outstanding asynchronous callbacks. The reviewed
+upgrade lifecycle for this implementation stops the backend and waits for
+`status: stopped` before the ordinary state-preserving upgrade. A stop request
+can leave the canister at `stopping` while a Ledger, Historian, funding or
+internal response is pending. Do not upgrade in that state. Investigate a stop
+that does not reach `stopped`; do not substitute a reinstall.
+
+After separate authorisation, use the existing controller identity and verified
+canonical artifact on the controller machine:
 
 ```bash
+icp canister stop event_horizon -e ic
+icp canister status event_horizon -e ic
+# Continue only after the status reports stopped.
 EVENT_HORIZON_USE_CANONICAL_ARTIFACTS=1 \
   icp deploy event_horizon -e ic --mode upgrade --no-create
+icp canister start event_horizon -e ic
+icp canister status event_horizon -e ic
 ```
+
+Confirm `running` after the restart, then verify the module hash, worker
+authorisation, retained cursors and subscriptions, and autonomous polling and
+funding maintenance. If installation rejects, the platform leaves the former
+module and authoritative state in place; confirm status and start the stopped
+canister with that retained module before investigating the rejection. Stopping
+causes a temporary service interruption, so coordinate the release window.
 
 An ordinary argument-free upgrade preserves the existing worker allowlist.
 To replace the canonical worker allowlist, supply the optional Candid argument
