@@ -294,6 +294,15 @@ After separate authorisation, use the existing controller identity and verified
 canonical artifact on the controller machine:
 
 ```bash
+icp identity default
+icp identity principal
+# Compare the displayed principal with the current backend controller in the
+# fresh management status. The historically reviewed controller is
+# zkkkd-i34qc-367ln-e2u7o-ezznu-dkfqh-gtfvz-cviph-6qa4v-evtfs-wqe.
+icp canister status event_horizon -e ic --id-only
+# Expected: eo6ei-gaaaa-aaaar-qchra-cai
+(cd release-artifacts && sha256sum -c release-artifacts.sha256)
+sha256sum release-artifacts/event_horizon.wasm release-artifacts/event_horizon_frontend.wasm
 icp canister stop event_horizon -e ic
 icp canister status event_horizon -e ic
 # Continue only after the status reports stopped.
@@ -309,6 +318,14 @@ funding maintenance. If installation rejects, the platform leaves the former
 module and authoritative state in place; confirm status and start the stopped
 canister with that retained module before investigating the rejection. Stopping
 causes a temporary service interruption, so coordinate the release window.
+
+Retain the previously reviewed 512-block backend/frontend artifact pair. If
+the upgrade is rejected, the previous module and state remain in place; verify
+that status and restart the backend. A later downgrade after the new module has
+run is a different operation. The predecessor does not use the new recovery and
+scratch-memory IDs 16–18, and backward compatibility with populated candidate
+state has not been rehearsed. Do not assume a direct downgrade is safe. Rehearse
+the exact state and matching frontend pair before authorising such a rollback.
 
 An ordinary argument-free upgrade preserves the existing worker allowlist.
 To replace the canonical worker allowlist, supply the optional Candid argument
