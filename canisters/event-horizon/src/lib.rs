@@ -463,6 +463,11 @@ mod debug {
         clients::icp_ledger::debug_query_blocks_calls()
     }
 
+    #[ic_cdk::query]
+    fn debug_legacy_query_blocks_requests() -> Vec<(u64, u64)> {
+        clients::icp_ledger::debug_query_blocks_requests()
+    }
+
     #[derive(CandidType, Deserialize)]
     pub struct DebugSubscriptionArgs {
         subscriber: Principal,

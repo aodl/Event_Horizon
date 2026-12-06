@@ -52,7 +52,7 @@ mod tests {
                     .with_context(|| format!("test backend {}", PathBuf::from(path).display()));
             }
         }
-        if package == "mock-historian" {
+        if package == "mock-historian" && features == Some("interleaving_gate") {
             if let Some(path) = std::env::var_os("EH_TEST_HISTORIAN_GATE_WASM") {
                 return std::fs::read(&path)
                     .with_context(|| format!("historian gate {}", PathBuf::from(path).display()));
@@ -66,8 +66,13 @@ mod tests {
                     .with_context(|| format!("frozen fixture {}", path.display()));
             }
         }
-        if let Some(bytes) = cache.get() {
-            return Ok(bytes.clone());
+        // The Historian's interleaving-gate variant shares a package name and
+        // output path with the ordinary fixture. Never serve the ordinary
+        // OnceLock bytes to a gate request or cache gate bytes as ordinary.
+        if features != Some("interleaving_gate") {
+            if let Some(bytes) = cache.get() {
+                return Ok(bytes.clone());
+            }
         }
         let root = workspace_root()?;
         let mut cmd = Command::new("cargo");
@@ -95,7 +100,9 @@ mod tests {
             package.replace('-', "_")
         ));
         let bytes = std::fs::read(&path).with_context(|| format!("read {}", path.display()))?;
-        let _ = cache.set(bytes.clone());
+        if features != Some("interleaving_gate") {
+            let _ = cache.set(bytes.clone());
+        }
         Ok(bytes)
     }
 

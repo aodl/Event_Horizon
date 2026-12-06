@@ -47,8 +47,12 @@ A Faucet-origin payout memo is parsed as a global declaration or an ordinary/neu
 | 6 | current/frozen pricing state |
 | 7 | authoritative funding state V2 for retained transfer, CMC notify, and surplus transfer |
 | 8 | adaptive surplus epoch, observed minimum, and diversion level |
+| 9–12 | aliases, external subscriptions and worker allowlist |
+| 13–15 | automated latency and bounded public demonstration records |
+| 16 | durable reader recovery and effective limits |
+| 17–18 | temporary per-poll recipient and target scratch maps |
 
-The final generic schema uses IDs 0–8. ID 1 keys are protocol-tagged: `0x00 || AccountIdentifier` for canonical ICP and `0x01 || principal_length || principal || effective_subaccount` for ICRC accounts. This permits one bounded stable map without reversing ICP AccountIdentifiers. ID 7 contains the canonical `FundingState` and initializes directly to `Idle`. ID 8 defaults to disabled/uninitialized level zero because that initialization is part of the live surplus policy.
+ID 1 keys are protocol-tagged: `0x00 || AccountIdentifier` for canonical ICP and `0x01 || principal_length || principal || effective_subaccount` for ICRC accounts. This permits one bounded stable map without reversing ICP AccountIdentifiers. ID 7 contains the canonical `FundingState` and initializes directly to `Idle`. ID 8 defaults to disabled/uninitialized level zero because that initialization is part of the live surplus policy. The new scratch maps are temporary and generation-scoped; committed cursors and admissions remain authoritative after interruption.
 
 ## Independent timer lanes
 

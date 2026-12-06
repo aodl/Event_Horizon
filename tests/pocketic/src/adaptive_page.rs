@@ -32,6 +32,44 @@ fn legacy_page_limit_restores_only_after_full_live_work() -> Result<()> {
     assert_eq!(env.state()?.observed_next_block, before + 750);
     assert_eq!(limits()?, vec![1024, 256]);
 
+    // Assert the actual requested interval, rather than inferring it from the
+    // effective limit or the number of root calls.
+    let before = env.state()?.observed_next_block;
+    env.append_ledger_batch(DebugBatchKind::Irrelevant, 1_500)?;
+    env.poll()?;
+    let requests: Vec<(u64, u64)> = query(
+        &env.pic,
+        env.event_horizon,
+        "debug_legacy_query_blocks_requests",
+        (),
+    )?;
+    assert!(requests.contains(&(before, 1_024)), "{requests:?}");
+    assert_eq!(env.state()?.observed_next_block, before + 1_500);
+
+    // A genuine interrupted callback halves the active limit. The ordinary
+    // scheduler must clear the faulted generation and restore the limit after
+    // three full live 512-block requests, without another external poke.
+    let before = env.state()?.observed_next_block;
+    env.append_ledger_batch(DebugBatchKind::Irrelevant, 2_000)?;
+    update_raw(
+        &env.pic,
+        env.event_horizon,
+        "debug_exhaust_legacy_at",
+        candid::encode_args((before, 1_024u64))?,
+    )?;
+    env.set_scheduler_liquid_cycles_override(Some(2_000_000_000_000))?;
+    update::<_, ()>(&env.pic, env.event_horizon, "debug_start_schedulers", ())?;
+    wait_for_poke_test(&env.pic, "1,024-block callback interruption", || {
+        Ok(env.public_logs()?.contains("attempted=1024 retry_limit=512"))
+    })?;
+    assert_eq!(limits()?, vec![512, 256]);
+    update::<_, ()>(&env.pic, env.event_horizon, "debug_clear_legacy_exhaustion", ())?;
+    env.pic.advance_time(std::time::Duration::from_secs(3_601));
+    wait_for_poke_test(&env.pic, "autonomous 512-to-1,024 restoration", || {
+        Ok(env.state()?.observed_next_block == before + 2_000
+            && limits()? == vec![1_024, 256])
+    })?;
+
     // An archived full page does not constitute a live exploration result.
     update::<_, ()>(
         &env.pic,
