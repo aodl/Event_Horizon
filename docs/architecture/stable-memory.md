@@ -64,7 +64,7 @@ that account's watchers; no serialized watcher vector or whole-registry scan is
 needed. Values retain subject plus the unchanged subscription fields. Self and
 external stores coexist; threshold merges affect only an identical relation.
 Pending shared-reader admissions use the same relation identity, publish only
-after page success, and commit with the cursor without an intervening await.
+with their validated contiguous prefix, and commit with the cursor without an intervening await.
 
 The immutable instance cell encodes `icp_admission_notifier` as an optional Candid field. Historical bytes decode as null. The maximum supported record encodes to 266 bytes, so the declared cell bound is 272 bytes. The memory ID, cell header and all durable cursors are unchanged. Notification scheduling is reconstructed on upgrade.
 
