@@ -1,0 +1,128 @@
+#[test]
+#[ignore = "compares the accepted safety revision with a local adaptive candidate"]
+fn adaptive_vs_accepted_safety_cycle_replay() -> Result<()> {
+    #[derive(CandidType)]
+    struct BenchmarkInit {
+        observed_ledger: Principal,
+        sns_root: Option<Principal>,
+        surplus_canister: Option<Principal>,
+        icp_admission_notifier: Option<Principal>,
+        allowed_poke_callers: Option<Vec<Principal>>,
+    }
+    let predecessor = std::fs::read(std::env::var("EH_PREDECESSOR_BACKEND_WASM")?)?;
+    assert_eq!(
+        format!("{:x}", Sha256::digest(&predecessor)),
+        "0f93b4f38322e78c5d40493ff831c050d1c5f1ac02b167dcbe7c25eecae27015"
+    );
+    let candidate = std::fs::read(std::env::var("EH_CANDIDATE_BACKEND_WASM")?)?;
+    let debug = wasm(&EVENT_HORIZON_WASM, "event-horizon", Some("debug_api"))?;
+    println!("case,implementation,ledger_blocks,net_cycles,subnet_updates,stable_bytes_before,stable_bytes_after");
+    for blocks in [0u64, 3, 236, 502, 1_102] {
+        if std::env::var("EH_ADAPTIVE_REPLAY_CASE")
+            .ok()
+            .is_some_and(|selected| selected != blocks.to_string())
+        {
+            continue;
+        }
+        let env = Env::with_anchors(debug.clone(), 200_000_000_000_000, false, false, false, true)?;
+        let pic = &env.pic;
+        let caller = Principal::from_slice(&[77, 1]);
+        let create = || {
+            pic.create_canister_with_params(
+                None,
+                CreateCanisterParams {
+                    cycles: Some(4_000_000_000_000),
+                    settings: Some(pocket_ic::CanisterSettings {
+                        freezing_threshold: Some(0u8.into()),
+                        ..Default::default()
+                    }),
+                    placement: None,
+                },
+            )
+            .map_err(|error| anyhow!("create benchmark backend: {error:?}"))
+        };
+        let ids = [create()?, create()?];
+        for (id, wasm) in ids.into_iter().zip([&predecessor, &candidate]) {
+            pic.install_canister(
+                id,
+                wasm.clone(),
+                encode_one(BenchmarkInit {
+                    observed_ledger: env.ledger,
+                    sns_root: None,
+                    surplus_canister: None,
+                    icp_admission_notifier: None,
+                    allowed_poke_callers: Some(vec![caller]),
+                })?,
+                None,
+            );
+        }
+        for _ in 0..30 {
+            pic.tick();
+        }
+        env.append_ledger_batch(DebugBatchKind::Irrelevant, blocks)?;
+        let mut demo_blocks = Vec::new();
+        if blocks > 0 {
+            for id in ids {
+                demo_blocks.push(env.append(
+                    account_id(Principal::from_slice(&[91, 1]), [0; 32]),
+                    account_id(id, [0; 32]),
+                    1,
+                    None,
+                )?);
+            }
+        }
+        for (index, id) in ids.into_iter().enumerate() {
+            let before = pic.cycle_balance(id);
+            let subnet = pic.get_subnet(id).context("benchmark subnet")?;
+            let updates_before = pic
+                .get_subnet_metrics(subnet)
+                .context("benchmark subnet metrics before")?
+                .update_transactions_total;
+            let stable_before = pic
+                .canister_status(id, None)
+                .map_err(|error| anyhow!("status before: {error:?}"))?
+                .memory_metrics
+                .stable_memory_size;
+            pic.update_call(id, caller, "poke", candid::encode_args(())?)
+                .map_err(|error| anyhow!("benchmark poke: {error:?}"))?;
+            // Run the same bounded number of rounds for both modules. A demo
+            // result can appear before the candidate's whole poll and
+            // notification phase completes, so it is not a stop condition.
+            for _ in 0..if blocks == 0 { 12 } else { 80 } {
+                pic.tick();
+            }
+            if blocks > 0 {
+                assert!(
+                    query::<_, Option<candid::Reserved>>(
+                        pic,
+                        id,
+                        "get_demo_result",
+                        demo_blocks[index],
+                    )?
+                    .is_some(),
+                    "{} did not commit the final block in case {blocks}",
+                    if index == 0 { "predecessor" } else { "candidate" }
+                );
+            }
+            let stable_after = pic
+                .canister_status(id, None)
+                .map_err(|error| anyhow!("status after: {error:?}"))?
+                .memory_metrics
+                .stable_memory_size;
+            let updates_after = pic
+                .get_subnet_metrics(subnet)
+                .context("benchmark subnet metrics after")?
+                .update_transactions_total;
+            println!(
+                "{blocks},{},{},{},{},{},{}",
+                if index == 0 { "predecessor" } else { "candidate" },
+                blocks + u64::from(blocks > 0) * 2,
+                before.saturating_sub(pic.cycle_balance(id)),
+                updates_after.saturating_sub(updates_before),
+                stable_before,
+                stable_after,
+            );
+        }
+    }
+    Ok(())
+}

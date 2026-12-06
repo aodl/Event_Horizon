@@ -372,6 +372,12 @@ mod debug {
         )
     }
 
+    #[ic_cdk::query]
+    fn debug_reader_limits() -> Vec<u64> {
+        let state = recovery::read();
+        vec![state.legacy_limit, state.icrc_limit]
+    }
+
     #[ic_cdk::update]
     fn debug_delete_one_scratch_entry() -> bool {
         let before = ic_cdk::api::performance_counter(0);
@@ -393,6 +399,11 @@ mod debug {
     #[ic_cdk::update]
     fn debug_set_legacy_recovery_limit(limit: u64) {
         recovery::debug_set_legacy_limit(limit);
+    }
+
+    #[ic_cdk::update]
+    fn debug_set_icrc_recovery_limit(limit: u64) {
+        recovery::debug_set_icrc_limit(limit);
     }
 
     #[ic_cdk::query]

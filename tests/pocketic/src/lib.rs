@@ -9609,5 +9609,6 @@ mod tests {
     }
     include!("cycle_optimisation.rs");
     include!("inbound_poke.rs");
+    include!("adaptive_page.rs");
     include!("ledger_self_transfer.rs");
 }

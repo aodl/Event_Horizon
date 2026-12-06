@@ -1,0 +1,11 @@
+# Local page-size experiment inputs
+
+All data here came from PocketIC. The fixed-size experiment starts at the accepted `77049d00393dfc553bb6c741f78763a556d82dcd` source and applies `experiment.patch`. Copy `legacy_catch_up.rs.txt`, `adaptive_production_replay.rs.txt` and `adaptive_registry_replay.rs.txt` to their matching `tests/pocketic/src/*.rs` paths in a disposable checkout. The patch includes their `include!` registrations and debug-only counters. Build the debug Wasm once with `--features debug_api`, then set `EH_TEST_BACKEND_WASM` to that Wasm and `EH_LEGACY_PAGE` to 512, 1024 or 2000 for the ignored `legacy_icp_catch_up_replay`, `legacy_icp_catch_up_official_calls` and `legacy_icp_catch_up_dense_admissions` cases. `EH_OFFICIAL_FULL_LIVE=1` selects the 2,000-block official live case; `EH_DENSE_ADMISSIONS=16` selects the dense admission case. The official Ledger fixture is already tracked at `tests/fixtures/icp-ledger-51f4be01.wasm.gz`.
+
+The experimental debug Wasm SHA-256 is `07daa0a8b719990eb69e519df1a87c011427f3043126ff60e43c40e17f31c6a5`. It is deliberately not a release artifact. The 36 fixed-size mock results are in `replay.csv`; the six official Ledger and three dense-admission receipts are retained separately.
+
+For the scheduled-poll comparison, the accepted `77049d0` production source was built locally and passed through `ic-wasm shrink`. Its SHA-256 was `0f93b4f38322e78c5d40493ff831c050d1c5f1ac02b167dcbe7c25eecae27015`, exactly matching the retained reviewed local validation Wasm. The adaptive candidate's local shrunk Wasm SHA-256 was `8f23f0f6ed43b1dc3b0646c82f1fa5fe0dbecdb5c394fa9c224085cd1fb9a50c`. The ignored `adaptive_vs_accepted_safety_cycle_replay` uses these as `EH_PREDECESSOR_BACKEND_WASM` and `EH_CANDIDATE_BACKEND_WASM`; its raw output is `accepted-vs-adaptive.log`.
+
+The registry comparison used accepted debug Wasm SHA-256 `235260a427e18121d031af28373e2a90a5c717b6a33de2614df7fcae572a9e84` and candidate debug Wasm SHA-256 `e0f288a6d6632851cd823bb45407b95a760053fafe3eeba3b076580d771e6a1b`. Its result is in `registry-accepted-vs-adaptive.txt`.
+
+The repo's normal `DFX_IDENTITY=codex_local` constraint applied. These fixtures contain no mainnet calls, identities or private configuration.

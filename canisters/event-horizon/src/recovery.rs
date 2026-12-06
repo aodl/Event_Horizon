@@ -1,7 +1,10 @@
 //! Small durable reader attempt evidence. A failed asynchronous continuation
 //! discards scratch hints and resumes from the already committed Ledger cursor.
 
-use std::{borrow::Cow, cell::RefCell};
+use std::{
+    borrow::Cow,
+    cell::{Cell, RefCell},
+};
 
 use candid::{decode_one, encode_one, CandidType};
 use ic_stable_structures::{memory_manager::MemoryId, storable::Bound, StableCell, Storable};
@@ -11,6 +14,7 @@ use crate::{config, state};
 
 const RECOVERY_MEMORY_ID: MemoryId = MemoryId::new(16);
 const RETRY_NANOS: u64 = config::RESERVE_RECHECK_SECONDS * 1_000_000_000;
+const RESTORE_AFTER_FULL_PAGES: u8 = 3;
 
 #[derive(Clone, Copy, Debug, CandidType, Deserialize, PartialEq, Eq)]
 pub(crate) enum Reader {
@@ -44,7 +48,7 @@ impl Default for Recovery {
             generation: 0,
             active: false,
             attempt: None,
-            legacy_limit: config::LEGACY_ICP_PAGE_SIZE,
+            legacy_limit: config::LEGACY_ICP_INITIAL_PAGE_SIZE,
             icrc_limit: config::LEDGER_PAGE_SIZE,
             retry_at: 0,
             cleaning: false,
@@ -73,6 +77,67 @@ impl Storable for RecoveryValue {
 
 thread_local! {
     static RECOVERY: RefCell<Option<StableCell<RecoveryValue, state::Memory>>> = const { RefCell::new(None) };
+    // Learning is expendable across upgrades. The effective limits remain in
+    // the existing stable Recovery cell; no new memory ID or encoding is used.
+    static FULL_PAGES: Cell<(u8, u8)> = const { Cell::new((0, 0)) };
+}
+
+fn clear_full_pages() {
+    FULL_PAGES.set((0, 0));
+}
+
+/// Restore a halved limit, or explore the reviewed 1,024-block legacy ceiling,
+/// only after three genuinely full successful pages with more known work ahead.
+/// A short reply, archived referral, or transport error supplies no evidence.
+pub(crate) fn note_full_page(
+    generation: u64,
+    reader: Reader,
+    requested: u64,
+    committed: u64,
+    known_remaining: u64,
+    archived: bool,
+) {
+    if requested == 0 || committed != requested || known_remaining <= requested || archived {
+        return;
+    }
+    let current = read();
+    if !current.active || current.generation != generation {
+        return;
+    }
+    let (limit, ceiling, icrc) = match reader {
+        Reader::ObservedIcrc => (current.icrc_limit, config::LEDGER_PAGE_SIZE, true),
+        Reader::SharedIcp | Reader::AdmissionIcp => {
+            (current.legacy_limit, config::LEGACY_ICP_PAGE_SIZE, false)
+        }
+    };
+    if requested != limit || limit >= ceiling {
+        return;
+    }
+    let ready = FULL_PAGES.with(|counts| {
+        let (mut legacy, mut observed) = counts.get();
+        let count = if icrc { &mut observed } else { &mut legacy };
+        *count += 1;
+        let ready = *count == RESTORE_AFTER_FULL_PAGES;
+        if ready {
+            *count = 0;
+        }
+        counts.set((legacy, observed));
+        ready
+    });
+    if ready {
+        update(|state| {
+            if state.active && state.generation == generation {
+                let selected = if icrc {
+                    &mut state.icrc_limit
+                } else {
+                    &mut state.legacy_limit
+                };
+                if *selected == limit {
+                    *selected = limit.saturating_mul(2).min(ceiling);
+                }
+            }
+        });
+    }
 }
 
 fn cell<R>(f: impl FnOnce(&mut StableCell<RecoveryValue, state::Memory>) -> R) -> R {
@@ -161,6 +226,7 @@ pub(crate) fn interrupt(generation: u64, now: u64) -> Option<(Attempt, u64)> {
     if !state.active || state.generation != generation {
         return None;
     }
+    clear_full_pages();
     let attempted = state.attempt;
     let next_limit = attempted.map_or(state.legacy_limit, |value| {
         if value.length == 0 {
@@ -188,6 +254,7 @@ pub(crate) fn interrupt(generation: u64, now: u64) -> Option<(Attempt, u64)> {
 /// Called during both production and debug upgrades. Heap continuations are
 /// gone; no unfinished scratch entry can be treated as a new poll's hint.
 pub(crate) fn recover_upgrade(now: u64) {
+    clear_full_pages();
     let state = read();
     if state.active {
         // An operator upgrade interrupts an otherwise healthy reader. It is
@@ -209,5 +276,14 @@ pub(crate) fn finish_cleaning() {
 pub(crate) fn debug_set_legacy_limit(limit: u64) {
     assert!((1..=config::LEGACY_ICP_PAGE_SIZE).contains(&limit));
     assert!(!read().active);
+    clear_full_pages();
     update(|value| value.legacy_limit = limit);
+}
+
+#[cfg(feature = "debug_api")]
+pub(crate) fn debug_set_icrc_limit(limit: u64) {
+    assert!((1..=config::LEDGER_PAGE_SIZE).contains(&limit));
+    assert!(!read().active);
+    clear_full_pages();
+    update(|value| value.icrc_limit = limit);
 }

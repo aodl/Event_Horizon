@@ -618,7 +618,7 @@ async fn observe_icp_bounded(
             batches = batches.saturating_add(1);
             if batches == 2
                 && DEBUG_EXHAUST_WATCHER.get()
-                && recovery::read().legacy_limit == config::LEGACY_ICP_PAGE_SIZE
+                && recovery::read().legacy_limit == config::LEGACY_ICP_INITIAL_PAGE_SIZE
             {
                 loop {
                     std::hint::black_box(ic_cdk::api::performance_counter(0));
@@ -956,12 +956,22 @@ async fn scan_icrc_pages(generation: u64, ledger: Principal) -> Result<Completed
                 (icrc3::get_blocks(ledger, at, length).await?, length)
             }
         };
+        let start = at;
+        let archived = !r.archived_blocks.is_empty();
         at = icrc_page(
             generation,
             r,
             at..request_end(at, requested_length, boundary)?,
         )
         .await?;
+        recovery::note_full_page(
+            generation,
+            recovery::Reader::ObservedIcrc,
+            requested_length,
+            at - start,
+            boundary - start,
+            archived,
+        );
         activity = true;
     }
     Ok(CompletedScan { activity })
@@ -971,7 +981,7 @@ fn legacy_archived<'a>(
     ranges: &'a [icp_ledger::ArchivedBlocksRange],
     requested: &Range<u64>,
 ) -> Result<Option<(u64, &'a icp_ledger::ArchiveCallback)>, String> {
-    if ranges.len() > config::LEGACY_ICP_PAGE_SIZE as usize {
+    if ranges.len() as u64 > requested.end - requested.start {
         return Err("excessive archive ranges".into());
     }
     covering_archive(
@@ -990,7 +1000,7 @@ async fn legacy_prefix(
     if !recovery::active(generation) {
         return Err("stale reader generation".into());
     }
-    if r.blocks.len() > config::LEGACY_ICP_PAGE_SIZE as usize {
+    if r.blocks.len() as u64 > requested.end - requested.start {
         return Err("excessive blocks".into());
     }
     let referral = legacy_archived(&r.archived_blocks, requested)?;
@@ -1217,6 +1227,8 @@ async fn scan_legacy_pages(
                 )
             }
         };
+        let start = at;
+        let archived = !response.archived_blocks.is_empty();
         at = legacy_page(
             generation,
             response,
@@ -1227,6 +1239,18 @@ async fn scan_legacy_pages(
             &mut final_new_global,
         )
         .await?;
+        recovery::note_full_page(
+            generation,
+            match s {
+                Stream::Shared => recovery::Reader::SharedIcp,
+                Stream::Admission => recovery::Reader::AdmissionIcp,
+                Stream::Observed => unreachable!("legacy reader cannot observe ICRC-3"),
+            },
+            requested_length,
+            at - start,
+            boundary - start,
+            archived,
+        );
         activity = true;
     }
     if activity && matches!(s, Stream::Shared) {

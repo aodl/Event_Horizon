@@ -1,0 +1,64 @@
+#[test]
+#[ignore = "compares accepted and adaptive debug Wasms on a populated matching registry"]
+fn adaptive_registry_cycle_replay() -> Result<()> {
+    let cases = [
+        ("accepted", std::env::var("EH_ACCEPTED_DEBUG_WASM")?),
+        ("adaptive", std::env::var("EH_ADAPTIVE_DEBUG_WASM")?),
+    ];
+    println!("implementation,blocks,backend_cycles,total_cycles,heap_before,heap_after,stable_before,stable_after");
+    for (name, path) in cases {
+        let env = Env::with_anchors(std::fs::read(path)?, 20_000_000_000_000, false, false, false, true)?;
+        env.price_once()?;
+        env.poll()?;
+        env.seed_subscribers("specific", 1_024)?;
+        let start = env.state()?.observed_next_block;
+        env.append_global_admission(2_000 * ICP_E8S)?;
+        env.append_account_admission_for(env.subscriber_second, 0, None, 100 * ICP_E8S)?;
+        for offset in (0..1_785).step_by(128) {
+            let batch = (offset..(offset + 128).min(1_785))
+                .map(|i| Append {
+                    from: account_id(Principal::from_slice(&[91, 1]), [0; 32]),
+                    to: account_id(
+                        if i % 2 == 0 { env.subscriber } else { env.subscriber_second },
+                        [0; 32],
+                    ),
+                    amount_e8s: i + 1,
+                    icrc1_memo: Some(vec![0xab; 32]),
+                })
+                .collect::<Vec<_>>();
+            update::<_, u64>(&env.pic, env.ledger, "debug_append_transfers", batch)?;
+        }
+        let final_block = env.append(
+            account_id(Principal::from_slice(&[92, 1]), [0; 32]),
+            account_id(env.event_horizon, [0; 32]),
+            1,
+            None,
+        )?;
+        assert_eq!(final_block, start + 1_787);
+        let status = || env.pic.canister_status(env.event_horizon, None).map_err(|e| anyhow!("{e:?}"));
+        let before_memory = status()?.memory_metrics;
+        let ids = [env.event_horizon, env.ledger, env.historian, env.subscriber, env.subscriber_second];
+        let before = ids.map(|id| env.pic.cycle_balance(id));
+        env.poll()?;
+        for _ in 0..30 { env.pic.tick(); }
+        let after = ids.map(|id| env.pic.cycle_balance(id));
+        let state = env.state()?;
+        assert_eq!(state.observed_next_block, final_block + 1);
+        assert_eq!(state.admission_next_block, final_block + 1);
+        assert!(env.global_subscription()?);
+        assert!(env.subscription_for(env.subscriber_second, 0)?.is_some());
+        for subscriber in [env.subscriber, env.subscriber_second] {
+            assert_eq!(query::<_, u64>(&env.pic, subscriber, "debug_pokes", ())?, 1);
+        }
+        let after_memory = status()?.memory_metrics;
+        let total: u128 = before.into_iter().zip(after).map(|(a,b)| a.checked_sub(b).unwrap()).sum();
+        println!("{name},1788,{},{total},{},{},{},{}",
+            before[0] - after[0],
+            before_memory.wasm_memory_size.0,
+            after_memory.wasm_memory_size.0,
+            before_memory.stable_memory_size.0,
+            after_memory.stable_memory_size.0,
+        );
+    }
+    Ok(())
+}

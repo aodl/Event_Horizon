@@ -1,0 +1,19 @@
+
+running 1 test
+test tests::legacy_icp_catch_up_official_calls ... official page=512, instructions=239086, backend_cycles=862417404
+EH_REPLAY internal_poll 10306
+EH_REPLAY root 0 512 0 405 1518284
+EH_REPLAY archive 0 512 512 52465 26301028
+EH_REPLAY page 0 512 27005123
+EH_REPLAY root 512 512 0 405 1649426
+EH_REPLAY archive 512 512 512 52498 26341601
+EH_REPLAY page 512 512 27032270
+EH_REPLAY root 1024 512 512 52590 26814906
+EH_REPLAY page 1024 512 27656087
+EH_REPLAY root 1536 365 365 37638 19402938
+EH_REPLAY page 1536 365 20166854
+EH_REPLAY dispatch 20590913
+EH_REPLAY parent 3453
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 173 filtered out; finished in 20.83s

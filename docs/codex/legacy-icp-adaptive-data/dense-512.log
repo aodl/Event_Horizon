@@ -1,0 +1,6 @@
+
+running 1 test
+test tests::legacy_icp_catch_up_dense_admissions ... dense page=512 blocks=16 instructions=244611 backend_cycles=1184910001 subscriptions=4096 cursor=16
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 173 filtered out; finished in 11.30s

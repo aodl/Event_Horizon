@@ -1038,3 +1038,7 @@ Historian replies and pending CMC recovery. The old running in-flight upgrade
 diagnostics remain retained as an unsupported lifecycle limitation. An external
 response that never arrives can leave a canister in `stopping`; the operator
 must resolve that condition rather than upgrading before `stopped`.
+
+The subsequent local 512/1,024/2,000-block comparison and cautious restoration
+policy are recorded separately in [legacy-icp-adaptive-review.md](legacy-icp-adaptive-review.md).
+The safety-phase qualifications above remain in force for release acceptance.

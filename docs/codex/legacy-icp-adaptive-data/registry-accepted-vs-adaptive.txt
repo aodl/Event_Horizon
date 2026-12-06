@@ -1,0 +1,7 @@
+Local PocketIC receipt, 2026-12-06. The two debug Wasms were built from the accepted 77049d0 source and the adaptive candidate source respectively. Both completed the same 1,788-block workload with 1,024 seeded subscribers, matching transfers, two admissions and subscriber notification assertions.
+
+implementation,blocks,backend_cycles,total_cycles,heap_before,heap_after,stable_before,stable_after
+accepted,1788,764274397,802724128,1310720,1507328,134283264,142671872
+adaptive,1788,764190513,802640244,1310720,1507328,134283264,142671872
+
+Result: 1 passed, 0 failed. Values were transcribed from the successful PocketIC test stdout. The exact test source is adaptive_registry_replay.rs.txt.
