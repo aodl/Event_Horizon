@@ -1,0 +1,59 @@
+Reader safety closure - local validation, 2026-12-06
+
+Scope: draft PR #27, accepted 512-block legacy and 256-block generic ceilings.
+No production logic, public interface, stable layout, worker or deployment change
+was made after the accepted stopped-upgrade revision. The candidate Wasm used
+here is a local validation build, not a canonical release artifact.
+
+Initial CI failure at 180786a4f54deb53f894510b7260e3f72478c362:
+  Behavioral Tests and ICP poke worker both failed the source-manifest
+  membership check because stopped-upgrade-lifecycle.txt was listed before it
+  was tracked. Their Rust/frontend and worker-specific tests passed.
+  Dependency Security passed. The tracked-file correction was committed.
+Last pushed CI before this final fixture alignment, f1d845f61675bb2537bece33a5928cc557ecb7c8:
+  Behavioral Tests 47685457039: PASS.
+  ICP poke worker 47685457129: PASS.
+  Dependency Security 47685457029: PASS.
+
+Applicable isolated PocketIC matrix:
+  170 ignored scenarios discovered; four observed_54d8b4b_* historical release
+  rehearsals require absent canonical release-artifacts and were excluded.
+  166 selected. Initial pass: 158 PASS, eight FAIL. All eight later passed
+  isolated reruns with final test-only fixture corrections.
+  Initial raw summary:
+    /home/codexdev/legacy-icp-recovery-evidence/applicable-pocketic-summary.log
+  Individual initial receipts:
+    /home/codexdev/legacy-icp-recovery-evidence/applicable-pocketic-receipts/
+  Corrected individual rerun receipts:
+    /home/codexdev/legacy-icp-recovery-evidence/applicable-pocketic-reruns/
+
+Focused rerun cases, all PASS:
+  reviewed_production_baseline_upgrade_generic
+  reviewed_production_baseline_upgrade_icp
+    Historical production fixture changed from running upgrades to the
+    supported stop/status/argument-free upgrade/start lifecycle.
+  external_staged_admission_cache_ordering_failure_and_unknown_alias_no_replay
+  generic_icrc3_routes_disjoint_ranges_with_bounded_redirects
+  icrc_prefix_cursor_survives_a_late_malformed_block
+  native_latency_generic_archive_retry_commits_measurements_once
+  staged_account_admission_is_not_durable_before_shared_cursor_commit
+  staged_global_admission_is_not_durable_before_shared_cursor_commit
+    These six retained admission, notification, cursor, archive and measurement
+    assertions while aligning exact cursor expectations with valid-prefix
+    commit granularity. The malformed-block fixture also checks that abandoned
+    notification hints are not replayed as a new match.
+
+Exact deployed predecessor:
+  SHA-256 8514fd7d1612c367f77398fbab167e40e043e2cc02b01ce4d91af932171485d0.
+Candidate local validation Wasm:
+  SHA-256 0f93b4f38322e78c5d40493ff831c050d1c5f1ac02b167dcbe7c25eecae27015.
+Exact-predecessor stopped upgrade, official ICP Ledger latency upgrade,
+held generic Ledger response, held Historian response, idle stop and pending
+CMC recovery: all PASS. Production scheduler restoration was tested without
+debug scheduler hooks. No CallFutureState or dlmalloc diagnostic appeared in
+the focused stopped-upgrade receipts. Earlier running-upgrade diagnostics
+remain retained and are not claimed to be repaired.
+
+Four historical release-artifact rehearsals and a future canonical build gate
+remain separate release-candidate work. No 1,024-/2,000-block experiment,
+adaptive sizing, mainnet mutation, merge or production release was performed.

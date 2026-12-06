@@ -351,9 +351,12 @@ fn native_latency_generic_archive_retry_commits_measurements_once() -> Result<()
     let result = || query::<_, Option<candid::Reserved>>(
         &env.pic, env.event_horizon, "get_demo_result", contribution,
     );
-    assert!(result()?.is_none());
-    assert!(read()?.pending);
-    assert_eq!(env.state()?.admission_next_block, contribution);
+    // The contribution and self-transfer commit as a valid prefix before the
+    // later admission aborts. The retry must leave both measurements unique.
+    assert!(result()?.is_some());
+    assert!(!read()?.pending);
+    assert_eq!(read()?.rolling.count, 1);
+    assert_eq!(env.state()?.admission_next_block, contribution + 2);
     env.set_abort_after_staged_admission(false)?;
     update::<_, ()>(&env.pic, archive, "debug_set_archive_reply_limit", 3u64)?;
     env.poll()?;

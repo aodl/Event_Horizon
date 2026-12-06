@@ -985,3 +985,56 @@ operation after restart. A canister that remains `stopping` is not ready for
 upgrade. The running in-flight upgrade callback and allocator diagnostics
 remain retained as an unsupported lifecycle limitation. No production
 precondition, maintenance API or cancellation mechanism was added.
+
+#### Final regression fixture alignment
+
+The scheduled worker-poke pinned-boundary regression still checks one logical
+poll, a retained pending wake and the exact later notification. Its old
+assertions assumed that no block in a fetched page committed before a later
+block's Historian response, and that the running poll had no pending timer.
+Those assumptions predate the bounded reader. The test now requires the exact
+first committed block prefix while the next block is held and expects the
+supervised poll's recovery watchdog registration. The reserve-and-trap worker
+regression and mutable-alias interleaving regression pass in isolated
+processes with their normal test-only Historian fixture. No production reader,
+scheduler, funding or notification code changed for this alignment.
+
+The four historical `observed_54d8b4b_*` release rehearsals require
+`release-artifacts/event_horizon.wasm` and its canonical manifest. This draft
+intentionally has no canonical release package, so those release-package
+tests are outside the applicable safety matrix. The exact deployed 512-block
+predecessor is instead checked by the stopped-upgrade fixtures above. The
+earlier complete-matrix attempts with a frozen ordinary Historian mock are
+retained as fixture-setup failures; its query method cannot stand in for the
+controlled update gate used by the interleaving regressions.
+
+#### Applicable PocketIC matrix and supported lifecycle closure
+
+The final isolated-process PocketIC pass selected 166 cases. It passed 158 on
+the first run. Eight historical fixtures initially failed: two still performed
+running production upgrades, and six assumed that a later failed block
+discarded an earlier valid prefix from the same fetched page. The two upgrade
+fixtures now stop, confirm `Stopped`, upgrade without arguments and restart.
+The other fixtures now require the exact committed prefix, leave an unfinished
+admission unpublished, retain no abandoned notification hint, and check that a
+later successful scan progresses without duplicate latency samples. All eight
+passed focused reruns on the final test source. The case-by-case receipts and
+the initial failures remain retained outside the repository; the compact
+review record is in [the final validation evidence](evidence/reader-safety-final-validation.txt).
+No production reader, scheduler, financial, Candid or stable-state code changed
+during this closure work.
+
+Four older `observed_54d8b4b_*` tests require the absent canonical
+`release-artifacts/event_horizon.wasm` package and its manifest. This draft
+does not prepare that package, so they are not counted as executed. The exact
+deployed 512-block predecessor was nevertheless exercised in the separate
+stopped-upgrade and official Ledger regressions described above.
+
+The supported procedure is stop, confirm fully stopped, argument-free upgrade,
+start and verify. The exact-predecessor regression demonstrates retention of
+instance configuration, pricing, worker authorisation, public latency history
+and autonomous polling; the other stopped fixtures cover delayed Ledger and
+Historian replies and pending CMC recovery. The old running in-flight upgrade
+diagnostics remain retained as an unsupported lifecycle limitation. An external
+response that never arrives can leave a canister in `stopping`; the operator
+must resolve that condition rather than upgrading before `stopped`.

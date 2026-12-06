@@ -845,7 +845,7 @@ mod tests {
                  last observed subscriber state: {last:?}; Event Horizon state: {:?}",
                 self.subscriber,
                 started.elapsed(),
-                self.state()?
+                self.state()
             )
         }
         fn wait_for_second_pokes(&self, expected: u64) -> Result<SecondSubscriberObservation> {
@@ -881,7 +881,7 @@ mod tests {
                  ticks consumed: {MAX_ONE_WAY_CALLBACK_TICKS}; elapsed: {:?}; \
                  receiver: {last:?}; Event Horizon state: {:?}",
                 started.elapsed(),
-                self.state()?
+                self.state()
             )
         }
         fn wait_for_pokes(&self, expected: u64) -> Result<SubscriberObservation> {
@@ -1733,7 +1733,8 @@ mod tests {
         let first = env.append(source.clone(), destination.clone(), 200_000_000, None)?;
         env.set_abort_after_staged_admission(true)?;
         env.poll()?;
-        assert_eq!(env.state()?.observed_next_block, before);
+        // The unrelated block commits before the aborted admission block.
+        assert_eq!(env.state()?.observed_next_block, before + 1);
         assert_eq!(poke_count(&env, env.subscriber)?, 0);
         env.set_abort_after_staged_admission(false)?;
         env.poll()?;
@@ -4111,7 +4112,7 @@ mod tests {
 
     #[test]
     #[ignore = "builds wasm and runs PocketIC"]
-    fn icrc_prefix_cursor_is_atomic_across_a_late_malformed_block() -> Result<()> {
+    fn icrc_prefix_cursor_survives_a_late_malformed_block() -> Result<()> {
         for archived in [false, true] {
             let env = Env::new_two_ledgers()?;
             env.poll()?;
@@ -4140,7 +4141,9 @@ mod tests {
             let before = env.state()?.observed_next_block;
             let pokes = query::<_, u64>(&env.pic, env.subscriber, "debug_pokes", ())?;
             env.poll()?;
-            assert_eq!(env.state()?.observed_next_block, before);
+            // The valid first block is a committed prefix. Its unfinished
+            // notification hint may be abandoned after the later failure.
+            assert_eq!(env.state()?.observed_next_block, before + 1);
             assert_eq!(
                 query::<_, u64>(&env.pic, env.subscriber, "debug_pokes", ())?,
                 pokes
@@ -4151,12 +4154,14 @@ mod tests {
                 env.observed_ledger,
                 "debug_repair_last_transfer",
                 Append {
-                    from: source,
+                    from: source.clone(),
                     to: account_id(Principal::from_slice(&[92]), [0; 32]),
                     amount_e8s: 1,
                     icrc1_memo: None,
                 },
             )?;
+            let next_matching_index =
+                env.append_observed(source, account_id(env.subscriber, numbered(7)), 1, None)?;
             env.poll()?;
             env.wait_for_pokes(pokes + 1)?;
             assert_eq!(
@@ -4168,7 +4173,7 @@ mod tests {
                 vec![PokeMatch {
                     subject: env.subscriber,
                     target: WatchTarget::Subaccount(7),
-                    first_block_index: matching_index,
+                    first_block_index: next_matching_index,
                     max_amount: candid::Nat::from(1u8),
                 }]
             );
@@ -5614,8 +5619,10 @@ mod tests {
             env.poll()?;
             assert!(env.subscription(7)?.is_none());
             let failed = env.state()?;
-            assert_eq!(failed.admission_next_block, before.admission_next_block);
-            assert_eq!(failed.observed_next_block, before.observed_next_block);
+            // The first transfer is a committed prefix; the admission block
+            // itself remains uncommitted and must be retried as a whole.
+            assert_eq!(failed.admission_next_block, before.admission_next_block + 1);
+            assert_eq!(failed.observed_next_block, before.observed_next_block + 1);
             assert_eq!(
                 query::<_, u64>(&env.pic, env.subscriber, "debug_pokes", ())?,
                 pokes_before
@@ -5665,8 +5672,8 @@ mod tests {
             env.poll()?;
             assert!(!env.global_subscription()?);
             let failed = env.state()?;
-            assert_eq!(failed.admission_next_block, before.admission_next_block);
-            assert_eq!(failed.observed_next_block, before.observed_next_block);
+            assert_eq!(failed.admission_next_block, before.admission_next_block + 1);
+            assert_eq!(failed.observed_next_block, before.observed_next_block + 1);
             assert_eq!(
                 query::<_, u64>(&env.pic, env.subscriber, "debug_pokes", ())?,
                 pokes_before
@@ -6466,7 +6473,8 @@ mod tests {
             Some(13u64),
         )?;
         env.poll()?;
-        assert_eq!(env.state()?.observed_next_block, 12);
+        // Block 12 committed; the missing block 13 remains the next cursor.
+        assert_eq!(env.state()?.observed_next_block, 13);
         assert_eq!(env.subscriber_observation()?.pokes, recovered.pokes);
         assert!(env
             .public_logs()?

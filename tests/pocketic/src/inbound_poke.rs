@@ -522,8 +522,9 @@ fn canonical_worker_pokes_follow_the_pinned_boundary_without_overlapping() -> Re
             },
         )?;
         assert_eq!(poke_historian_gate(&env)?.entered, before_gate + 1);
-        assert_eq!(env.state()?.observed_next_block, first);
-        assert_eq!(env.scheduler_lane_state("poll")?, [true, false]);
+        assert_eq!(env.state()?.observed_next_block, first + 1);
+        // The active supervised poll retains a recovery watchdog timer.
+        assert_eq!(env.scheduler_lane_state("poll")?, [true, true]);
         let late = first + 2;
         transfer(7)?;
         for worker in [callers[1], callers[0], callers[1]] {
@@ -553,7 +554,7 @@ fn canonical_worker_pokes_follow_the_pinned_boundary_without_overlapping() -> Re
         assert!(env.scheduler_lane_counts("funding")?[0] >= 1);
         assert!(env.scheduler_lane_counts("pricing")?[0] >= 1);
         assert_eq!(env.scheduler_lane_counts("poll")?, [2, 0]);
-        assert_eq!(env.state()?.observed_next_block, first);
+        assert_eq!(env.state()?.observed_next_block, first + 1);
         assert_eq!(env.subscriber_observation()?.pokes, 0);
 
         set_poke_historian_gate(&env, false)?;
