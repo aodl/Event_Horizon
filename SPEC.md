@@ -65,7 +65,7 @@ The subscriber receives notifications; the subject owns ordinary subaccounts or 
 
 Preserve stable IDs 0–8, including ID 1's existing `Subscription { subscriber; target; minimum_units }` encoding and implicit self meaning, without migration/reindexing. External relations use fresh ID 11, a bounded binary composite key prefixed by actual destination protocol/account, followed by subscriber, subject and target kind/value. Each relation has a separate record; prefix iteration finds interested watchers without scanning unrelated accounts or rewriting a large watcher vector. Self admissions still use ID 1; external admissions never overwrite self or another subscriber's threshold.
 
-Semantic merge identity is `(subscriber, subject, target kind, target number)`, determined by principal bytes. Only that identity's minimum threshold can decrease. A/B/C can independently watch B.7. A watching B.7 and C.7 retains separate hints. Ranges expand once at admission. Page-local staged overlays are multiwatcher-aware: they override only the same relation, preserve existing watchers, take effect only for later activity, and publish atomically with the cursor with no intervening await. Failed pages publish no partial admissions.
+Semantic merge identity is `(subscriber, subject, target kind, target number)`, determined by principal bytes. Only that identity's minimum threshold can decrease. A/B/C can independently watch B.7. A watching B.7 and C.7 retains separate hints. Ranges expand once at admission. Staged overlays are multiwatcher-aware: they override only the same relation, preserve existing watchers, take effect only for later activity, and publish atomically with the corresponding contiguous cursor prefix with no intervening await. A failed commit unit publishes no partial admission; earlier committed prefixes remain authoritative.
 
 ## 5. Admission
 
@@ -154,6 +154,10 @@ Event Horizon does not depend on an Index. If the Observed Ledger is canonical I
 A fresh installation is prospective. On first successful Ledger observation it records the current chain tip and processes future activity only.
 
 Each poll captures a fixed exclusive ending boundary from the Ledger chain length. The poll processes only the interval from its durable cursor to that boundary. Blocks arriving while the poll is executing belong to a later poll.
+
+The legacy ICP reader begins at 512 blocks per request and may reach 1,024 after three fully used live requests with more pinned work remaining. A credible interrupted attempt conservatively halves its effective limit, as low as one block, and delayed autonomous recovery resumes from the first uncommitted block. Three later fully used live requests restore one step. Valid short replies, archive-only work, ordinary returned transport errors and reserve suspension do not promote the limit or independently prove resource exhaustion. The generic ICRC-3 reader retains a 256-block request and validation ceiling. Adjustment uses existing polling work and does not add a timer, Ledger tip query or public control.
+
+Processing may span multiple message executions. Bounded account and global registry traversal and temporary per-poll stable scratch state preserve matching across planned continuations. A validated contiguous prefix, its required admissions and its measurement evidence publish with the corresponding cursor before any await; no cursor passes unfinished required block work. Scratch is not a delivery queue. An unexpected interruption or upgrade may abandon unfinished notification hints after already committed prefixes. A normally completed poll still attempts at most one deterministic, global-first notification per subscriber. A permanently invalid or unavailable Ledger, insufficient cycles, physical storage exhaustion, or a single operation beyond platform limits may prevent forward progress; reduced page size alone cannot resolve those conditions.
 
 For each relevant transfer to an admitted watched account, Event Horizon records independently the minimum qualifying block index and maximum individual qualifying transfer amount for that subject-qualified semantic target in a transient sorted map keyed by subscriber. Generic amounts remain arbitrary-precision `Nat`. At most 256 distinct specific targets are retained per subscriber per poll; later new targets may be omitted, while retained targets may still lower their first indices and increase their maxima. Omission affects wake-up latency only. It separately records global activity and preserves ledger-order admission semantics. Event Horizon never enumerates the global registry per transaction.
 
@@ -684,11 +688,11 @@ Expiry is unmeasured and leaves ordinary funding free to continue. A late
 reply cannot restore an intent the reader already completed. There are no
 catch-up submissions or poll requests from the measurement path.
 
-At successful legacy page publication, the reader checks the exact pending
+At successful legacy prefix publication, the reader checks the exact pending
 identity against ordinary transfers, including the recorded block index when
 known. The processing timestamp is captured in the same message as cursor
 advancement. Scheduled latency is the canister-clock difference from submission
-to the committed page. Canonical ICP uses the shared reader. Other instances
+to the committed prefix. Canonical ICP uses the shared reader. Other instances
 measure the raw ICP admission reader, independent of their observed-token
 reader. The sample includes ledger acceptance and any normal wake, scheduling
 and scanning delay. It does not attribute a wake to a particular worker or

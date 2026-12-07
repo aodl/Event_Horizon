@@ -15,6 +15,12 @@ Stable-memory IDs are permanent protocol identifiers and are never reused.
 | 8 | `SurplusPolicyState`: initialization, epoch start, hourly observed minimum, and level `0..19` |
 | 9–11 | Alias map, alias refresh metadata, and external subscription relations |
 | 12 | Canonical ICP worker allowlist, a bounded Candid vector in a separate cell |
+| 13 | Automated measurement intent and bounded recent successful samples |
+| 14 | Daily measurement and configured cadence aggregates |
+| 15 | Bounded recent public demonstration results |
+| 16 | Reader generation, unfinished attempt, effective request limits, retry and scratch-cleanup state |
+| 17 | Temporary per-poll notification recipients |
+| 18 | Temporary per-poll subject-qualified matching targets |
 
 No migration from the pre-generic acceptance deployment or intermediate development schemas is supported; that historical zero-state transition used a deliberate reinstall. The deployed current schema is preserved by ordinary argument-free upgrades, including reader-only patches.
 
@@ -42,7 +48,7 @@ approved. Reinstall clears every stable-memory ID; it is not a migration and is
 not the default for later releases. Ordinary post-reset releases remain
 state-preserving argument-free upgrades.
 
-Durable state includes the Ledger cursor, permanent admissions, cadence mode, deterministic retained/surplus identities, the once-classified financial plan, bounded pricing history, and epoch decisions. Poll match accumulators, timer IDs, single-flight leases, decoded pages, and logging suppression remain transient. Debug liquid-balance overrides are test-only and transient.
+Durable state includes the Ledger cursor, permanent admissions, cadence mode, deterministic retained/surplus identities, the once-classified financial plan, bounded pricing history, epoch decisions, measurement history and recovery metadata. IDs 17 and 18 hold temporary per-poll scratch so planned message continuations can complete normal matching and dispatch; it is discarded after an unexpected interruption or upgrade and never serves as a delivery queue. Timer IDs, single-flight leases, decoded pages and logging suppression remain transient. Debug liquid-balance overrides are test-only and transient. Stable-memory high-water allocation can exceed the live scratch entry count after cleanup.
 
 ## Additive alias and external-subject storage
 
@@ -58,7 +64,7 @@ that account's watchers; no serialized watcher vector or whole-registry scan is
 needed. Values retain subject plus the unchanged subscription fields. Self and
 external stores coexist; threshold merges affect only an identical relation.
 Pending shared-reader admissions use the same relation identity, publish only
-after page success, and commit with the cursor without an intervening await.
+with their validated contiguous prefix, and commit with the cursor without an intervening await.
 
 The immutable instance cell encodes `icp_admission_notifier` as an optional Candid field. Historical bytes decode as null. The maximum supported record encodes to 266 bytes, so the declared cell bound is 272 bytes. The memory ID, cell header and all durable cursors are unchanged. Notification scheduling is reconstructed on upgrade.
 

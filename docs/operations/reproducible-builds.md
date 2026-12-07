@@ -60,6 +60,14 @@ service : {
 
 The audit requires the backend's system-level ingress inspection hook and rejects debug markers. The frontend must expose exactly `canister_query http_request`, with no HTTP update, pricing proxy, or administrative application method. These binary audits supplement the checked-in Candid interfaces.
 
+The reader supervisor also requires two hidden runtime update exports,
+`<event horizon internal> supervised_poll` and `<event horizon internal> poll_yield`.
+They are deliberately absent from the supported application Candid service.
+Ingress inspection rejects external messages to either name, and the methods
+independently require the canister itself as caller plus the active poll
+generation. The binary audit permits exactly these two internal exports in
+addition to the supported methods above.
+
 The backend build has no surplus-recipient environment variable, build argument,
 feature, source substitution, or recipient-specific Docker path. One backend
 module hash covers every valid install-time `surplus_canister`. The frontend is

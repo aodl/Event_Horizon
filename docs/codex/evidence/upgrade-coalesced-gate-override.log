@@ -1,0 +1,21 @@
+
+running 1 test
+2026-12-04T09:23:12.381122Z  INFO pocket_ic_server: The PocketIC server is listening on port 35607
+2021-05-06 19:17:10.000000021 UTC: [Canister xu6vt-ul777-77777-aaacq-cai] HEALTH day=18753 observed_ledger=xp3jw-ot777-77777-aaaaa-cai reader=icp_legacy symbol=pending neuron_support=none mode=ReserveProtection liquid_cycles=199831199693968 observed_cursor=0 admission_cursor=0 watched_accounts=0 global_subscribers=0 pricing_initialized=false
+2021-05-06 19:17:10.000000028 UTC: [Canister xu6vt-ul777-77777-aaacq-cai] CONFIG observed_ledger=xp3jw-ot777-77777-aaaaa-cai symbol=ICP decimals=8 icrc2_transfer_from=true neuron_governance=rrkah-fqaaa-aaaaa-aaaaq-cai
+2021-05-06 19:17:10.000000036 UTC: [Canister xu6vt-ul777-77777-aaacq-cai] POLL_MODE_CHANGE from=ReserveProtection to=Economy liquid_cycles=2000000000000
+2021-05-06 19:22:10.000000043 UTC: [Canister xu6vt-ul777-77777-aaacq-cai] Panicked at 'internal error: entered unreachable code: CallFutureState for in-flight calls should only be Executing or Trapped (callback)', /home/codexdev/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/ic-cdk-0.20.1/src/call.rs:984:13
+2021-05-06 19:22:10.000000043 UTC: [Canister xu6vt-ul777-77777-aaacq-cai] Panicked at 'internal error: entered unreachable code: CallFutureState for in-flight calls should only be Executing or Trapped (cleanup)', /home/codexdev/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/ic-cdk-0.20.1/src/call.rs:1029:13
+2021-05-06 19:22:10.000000043 UTC: [Canister xu6vt-ul777-77777-aaacq-cai] Panicked at 'internal error: entered unreachable code: CallFutureState for in-flight calls should only be Executing or Trapped (callback)', /home/codexdev/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/ic-cdk-0.20.1/src/call.rs:984:13
+2021-05-06 19:22:10.000000043 UTC: [Canister xu6vt-ul777-77777-aaacq-cai] Panicked at 'internal error: entered unreachable code: CallFutureState for in-flight calls should only be Executing or Trapped (cleanup)', /home/codexdev/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/ic-cdk-0.20.1/src/call.rs:1029:13
+2021-05-06 19:22:10.000000043 UTC: [Canister xu6vt-ul777-77777-aaacq-cai] [ic-cdk-timers] timer failed (code 5): IC0503: Error from Canister xu6vt-ul777-77777-aaacq-cai: Canister called `ic0.trap` with message: 'Panicked at 'internal error: entered unreachable code: CallFutureState for in-flight calls should only be Executing or Trapped (callback)', /home/codexdev/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/ic-cdk-0.20.1/src/call.rs:984:13'
+
+call_on_cleanup also failed:
+
+Canister called `ic0.trap` with message: 'Panicked at 'internal error: entered unreachable code: CallFutureState for in-flight calls should only be Executing or Trapped (cleanup)', /home/codexdev/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/ic-cdk-0.20.1/src/call.rs:1029:13'
+2021-05-06 19:22:10.000000043 UTC: [Canister xu6vt-ul777-77777-aaacq-cai] Panicked at 'tasks can only be polled within an executor context', /home/codexdev/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/ic-cdk-executor-2.0.0/src/machinery.rs:224:9
+2021-05-06 19:22:10.000000043 UTC: [Canister xu6vt-ul777-77777-aaacq-cai] [ic-cdk-timers] internal error: trap in scope callback
+2021-05-06 19:22:10.000000044 UTC: [Canister xu6vt-ul777-77777-aaacq-cai] POLL_MODE_CHANGE from=Economy to=Continuous liquid_cycles=199787532636020
+test tests::upgrade_abandons_incomplete_poll_scratch_and_recovers_from_committed_cursor ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 164 filtered out; finished in 11.40s

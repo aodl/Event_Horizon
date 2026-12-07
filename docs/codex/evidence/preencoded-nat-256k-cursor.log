@@ -1,0 +1,15 @@
+
+running 1 test
+2026-12-04T09:30:01.977468Z  INFO pocket_ic_server: The PocketIC server is listening on port 39781
+2021-05-06 19:17:10.000000025 UTC: [Canister x556p-cd777-77777-aaada-cai] HEALTH day=18753 observed_ledger=xi2pc-dl777-77777-aaaaq-cai reader=icrc3 symbol=pending neuron_support=none mode=ReserveProtection liquid_cycles=1999831199695087 observed_cursor=0 admission_cursor=0 watched_accounts=0 global_subscribers=0 pricing_initialized=false
+2021-05-06 19:17:10.000000026 UTC: [Canister x556p-cd777-77777-aaada-cai] CONFIG observed_ledger=xi2pc-dl777-77777-aaaaq-cai symbol=IO decimals=8 icrc2_transfer_from=true neuron_governance=none
+preencoded_nat_bytes=256000 observed_cursor=0 expected_cursor=1 backend_cycle_delta=38268467382 poll_outcome=error
+Error: debug_poll_once: RejectResponse { reject_code: CanisterError, reject_message: "Error from Canister x556p-cd777-77777-aaada-cai: Canister exceeded the limit of 40000000000 instructions for single message execution..\nTry optimizing this method to consume fewer instructions or split the work across multiple messages. See documentation: https://docs.internetcomputer.org/references/execution-errors#instruction-limit-exceeded", error_code: CanisterInstructionLimitExceeded, certified: true }
+test tests::preencoded_large_nat_reply_reaches_backend_without_mock_encoding_cost ... FAILED
+
+failures:
+
+failures:
+    tests::preencoded_large_nat_reply_reaches_backend_without_mock_encoding_cost
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 165 filtered out; finished in 16.75s

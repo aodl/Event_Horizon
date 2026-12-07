@@ -1,0 +1,58 @@
+Bounded adaptive reader release-candidate validation record
+Local PocketIC only; no mainnet operation.
+
+Comparison baseline: remote main fe4ab2ebeaaf3856a4814003ec4d3d2eafbdf022.
+Independently reviewed adaptive policy: efa6be9e97c3651bbaaa3796710373331474218c.
+The final branch SHA is the draft PR #27 head; see the companion release report.
+
+Canonical candidate SHA-256:
+  backend  6d3ef815b27782bea4277f1f9bed2b726c831a31034273059e733d3ed5d27a02
+  frontend d42a1f0364e7848d0305ca345ba1f9890b0a3593db2f567ee6073c3afc33444c
+Retained deployed predecessor SHA-256:
+  backend  8514fd7d1612c367f77398fbab167e40e043e2cc02b01ce4d91af932171485d0
+  frontend 879f726ab81ba07bd9dd96a60e4e97365513385aa92d06f93adb6f69f376d7ca
+
+Focused results:
+  Full adaptive sequence: PASS, including actual 1,024-block request,
+    genuine interruption, reduction, autonomous restoration and upgrade.
+  Generic ICRC-3 restoration ceiling: PASS at 256.
+  Exact deployed-predecessor stopped upgrade with pending latency: PASS.
+  Historical 54d8b4b stopped rehearsal: PASS focused; all four PASS in
+    the later managed matrix attempt before it was stopped for missing
+    artifact-path variables in two unrelated exact-predecessor cases.
+  Exact deployed-predecessor public-state upgrade: PASS focused after
+    setting EH_PREDECESSOR_BACKEND_WASM and EH_CANDIDATE_BACKEND_WASM.
+  Exact predecessor/candidate five-workload cycle replay: PASS focused
+    with the same two artifact paths.
+
+Complete local PocketIC execution: 172/172 PASS; the per-case list is
+  legacy-icp-release-matrix.txt. The managed command reported 510 passing
+  tests and no test failures, but exited 1 because two tracked docs were
+  edited while its source-manifest suite was running. The exact 172-case
+  execution receipt is retained below. The final committed-source rerun and
+  strict two-builder uncached reproducibility result are reported in draft
+  PR #27 after this evidence file is committed. Hosted CI is likewise
+  reported against the final PR head. No claim of a clean managed command
+  is made from the first 172-case receipt.
+
+Retained raw local receipts under /home/codexdev/legacy-icp-recovery-evidence/:
+  b7b5c68856f9afd8a05f0c119b331a9a773881af03b720992f7440723c9e258f  final-managed-matrix-initial-fixture-failure.log
+  6cf88dcdd62c3850690a1be91e4dfd1153f7a28a2d0f0d9212bf570f697fcf30  final-managed-matrix-missing-mock.log
+  b8f2da171c92ca5c4c9b11df012b8e7d01c7a03663bc5b022297ffdba6cfcb93  final-managed-matrix-stopped-rehearsals.log
+  ccba97b8d90c7e17742517e8c3fa00102278b04512ac385d6a978112e4e4c9d8  final-gate-fixture-rerun.log
+  02db632f88fc08e5bf9b85d73c54417fb385e33b94092dc52e8beff4ba3d2dfc  final-missing-mock-rerun.log
+  dec41968f34fad8d9de7c77c494fbdbd4b8d98d8cd7de85f55bb72c33f121c22  final-predecessor-env-rerun.log
+  2d0e046aea9b15439f78622a2258f312d13cd5cbb11b89d74f567d2d6326b3e1  final-cycle-replay-env-rerun.log
+  249403d1086d95a067740a04ce55930293e6822e32e18d15a7c5009c50152b0a  final-historical-stopped-focused.log
+  eb41f2850b46e743ba16140375932b54f17204892b9c1276e80391527abab582  final-latency-upgrade-focused.log
+  17232a6cd7f525d107b38eb2c9c06b82330f7f229e25443fc7cab990ba26c28b  final-managed-matrix-complete-env.log
+
+The first setup failure selected an ordinary frozen Historian for a gated
+interleaving test. The second lacked mock_sns_root.wasm and mock_index_poke.wasm
+in the frozen fixture directory. The third run reached 44 PocketIC cases; two
+tests failed before canister execution because their two required artifact
+paths were absent. The focused reruns above passed after fixture correction.
+No production assertion was weakened for these failures. The complete managed
+matrix uses all seven frozen ordinary mock variants and the separate gated
+Historian variant, plus exact predecessor/candidate backend and candidate
+frontend artifact paths.

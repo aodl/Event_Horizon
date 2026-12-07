@@ -1,0 +1,70 @@
+Local PocketIC stopped-upgrade lifecycle investigation, 2026-12-06
+Starting PR head: 9fcc275df4eb22885a68626d802823215fb12786
+Backend: retained Candid 0.10.41 opt-level-2 debug fixture
+No production Wasm, public Candid, stable memory or deployment change.
+
+stopped_idle_upgrade_preserves_state_and_resumes_polling: PASS
+  stop_canister completed; canister_status = Stopped before upgrade.
+  Argument-free upgrade and restart succeeded.
+  Cursor, subscription and pricing retained; existing worker caller accepted.
+  Existing debug one-shot pricing and funding maintenance calls completed.
+  A later block advanced through the restored debug scheduler.
+  No CallFutureState or dlmalloc diagnostic in canister logs.
+
+stopped_upgrade_drains_held_historian_and_resumes_polling: PASS
+  Poll committed its first prefix and awaited a held Historian response.
+  stop_canister was submitted; status = Stopping for three further rounds.
+  Releasing the response allowed status = Stopped.
+  Argument-free upgrade and restart succeeded.
+  Retained subscription and cursor remained valid; the staged admission
+  completed and a later block advanced without an external worker poke.
+  No CallFutureState or dlmalloc diagnostic in canister logs.
+
+The existing running in-flight upgrade fixture remains retained separately:
+it passed state assertions but logged a CDK callback trap and two dlmalloc
+assertions on two matched Candid 0.10.41 runs. Stopping excludes that callback
+lifecycle; the allocator issue has not been claimed as repaired in general.
+
+The first stopped-upgrade fixture draft expected the cursor to remain at the
+pre-stop value. It actually advanced while the held response drained, as the
+platform specification permits. The assertion was corrected to require
+monotonic progress and a later post-restart block. A second draft expected
+automatic debug timers after upgrade; debug post_upgrade deliberately leaves
+schedulers manual. The fixture now invokes the existing debug scheduler hook,
+matching other repository upgrade tests. No production behavior changed.
+
+Scope limits: idle and held Historian response only. Other callback classes,
+exact deployed-predecessor upgrade and full safety matrix remain pending.
+
+Follow-up validation on the same production implementation, 2026-12-06:
+  exact_deployed_predecessor_stopped_upgrade_preserves_public_state: PASS.
+    Input Wasm SHA-256 8514fd7d1612c367f77398fbab167e40e043e2cc02b01ce4d91af932171485d0.
+    Candidate test Wasm SHA-256 0f93b4f38322e78c5d40493ff831c050d1c5f1ac02b167dcbe7c25eecae27015.
+    The default-account demonstration record, instance profile and pricing
+    survived; the existing worker caller could poke before and after; a new
+    block was processed after restart through production scheduling.
+  native_latency_survives_production_upgrade_and_uses_autonomous_reader: PASS
+    with EH_CURRENT_512_PREDECESSOR_WASM set to that exact input Wasm.
+    The official ICP Ledger fixture retained a pending automatic measurement,
+    completed it through the normal reader after restart, retained its public
+    demonstration and daily history, preserved both worker callers, and did
+    not spend a second fee in the same UTC hour. The restored production
+    timers subsequently submitted and processed another ordinary measurement.
+  stopped_upgrade_drains_held_generic_ledger_response: PASS.
+    An ICRC-3 Ledger reply remained held while a supervised read was active.
+    The backend stayed Stopping until the reply was released, then reached
+    Stopped. An argument-free upgrade and restart preserved the cursor and
+    processed the pending block without a callback or allocator diagnostic.
+  cmc_processing_survives_upgrade_and_resumes_same_notification: PASS after
+    switching this existing pending-funding fixture to stop, confirm Stopped,
+    argument-free upgrade and start. The pending CMC notification identity
+    and surplus plan survived and recovery completed without a duplicate
+    transfer.
+
+The local receipts are retained outside the repository at
+/home/codexdev/legacy-icp-recovery-evidence/exact-predecessor-stopped-upgrade.log,
+/home/codexdev/legacy-icp-recovery-evidence/exact-predecessor-official-ledger-stopped.log,
+/home/codexdev/legacy-icp-recovery-evidence/stopped-generic-ledger.log and
+/home/codexdev/legacy-icp-recovery-evidence/stopped-cmc-pending.log.
+The candidate Wasm is an existing local validation build, not a canonical
+release artifact. This follow-up changes tests and documentation only.

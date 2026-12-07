@@ -1,0 +1,17 @@
+
+running 1 test
+case,implementation,ledger_blocks,net_cycles,subnet_updates,stable_bytes_before,stable_bytes_after
+0,predecessor,0,31849907,7,117_506_048,117_506_048
+0,candidate,0,42674808,9,142_671_872,142_671_872
+test tests::exact_predecessor_and_candidate_cycle_replay has been running for over 60 seconds
+1,predecessor,3,32638869,7,117_506_048,125_894_656
+1,candidate,3,43714476,9,142_671_872,151_060_480
+234,predecessor,236,72990938,7,117_506_048,125_894_656
+234,candidate,236,105634029,9,142_671_872,151_060_480
+500,predecessor,502,119135000,7,117_506_048,125_894_656
+500,candidate,502,176463149,9,142_671_872,151_060_480
+1100,predecessor,1102,237018595,9,117_506_048,125_894_656
+1100,candidate,1102,349546895,11,142_671_872,151_060_480
+test tests::exact_predecessor_and_candidate_cycle_replay ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 164 filtered out; finished in 184.10s

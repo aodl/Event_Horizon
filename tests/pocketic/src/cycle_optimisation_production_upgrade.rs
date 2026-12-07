@@ -100,9 +100,21 @@ fn production_baseline_upgrade_fixed_anchors(generic: bool) -> Result<()> {
         )?)?;
         let price_before = encode_one(env.state()?.pricing)?;
         let upgrade = |bytes: Vec<u8>| -> Result<()> {
+            let controller = env.pic.get_controllers(env.event_horizon)[0];
+            env.pic
+                .stop_canister(env.event_horizon, Some(controller))
+                .map_err(|e| anyhow!("stop before production upgrade: {e:?}"))?;
+            let status = env
+                .pic
+                .canister_status(env.event_horizon, Some(controller))
+                .map_err(|e| anyhow!("status before production upgrade: {e:?}"))?;
+            assert_eq!(format!("{:?}", status.status), "Stopped");
             env.pic
                 .upgrade_canister(env.event_horizon, bytes, candid::encode_args(())?, None)
                 .map_err(|e| anyhow!("production upgrade: {e:?}"))?;
+            env.pic
+                .start_canister(env.event_horizon, Some(controller))
+                .map_err(|e| anyhow!("start after production upgrade: {e:?}"))?;
             Ok(())
         };
         // Run the reviewed canonical production baseline before the candidate.

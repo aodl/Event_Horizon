@@ -1,0 +1,89 @@
+Legacy ICP page-size review - local validation, 2026-12-06
+
+Comparison baseline: 77049d00393dfc553bb6c741f78763a556d82dcd.
+Implementation revision: 0bf311bebae7f1598f378fd9d2e523a439b2653a.
+The only follow-up after the policy commit marked two PocketIC scenarios
+ignored so the repository runner executes them in isolated processes.
+No production source changed in that follow-up.
+
+Fixed-size PocketIC replay:
+  512, 1,024 and 2,000 blocks: all 36 mock-Ledger rows passed.
+  Pinned official ICP Ledger: archived and full-live scenarios passed at
+  each size. Dense maximum-width admission scenarios passed at each size.
+  Exact receipts, encoded sizes, request counts, resource measurements and
+  reproduction instructions are in ../legacy-icp-adaptive-data/.
+
+Candidate focused regressions:
+  legacy_page_limit_restores_only_after_full_live_work: PASS.
+  generic_icrc_limit_restores_but_never_exceeds_256: PASS.
+  genuine legacy callback instruction exhaustion and 256-block retry: PASS.
+  orphaned durable generation recovery: PASS.
+  repeated size-one exhaustion with delayed retry: PASS.
+  exact deployed-predecessor stopped upgrade: PASS.
+  The new adaptive tests are deliberately ignored by ordinary cargo test;
+  they run explicitly as isolated PocketIC scenarios. Their assertions and
+  fixtures were not weakened when this was corrected after the first CI run.
+
+Applicable isolated PocketIC matrix:
+  170 ignored cases existed when the broad run started. Four historical
+  observed_54d8b4b_* release-package rehearsals need absent canonical
+  artifacts, so 166 were selected. Initial run: 159 PASS, 7 FAIL.
+  Six failures used a frozen ordinary Historian Wasm where the scenario
+  requires the controlled interleaving-gate variant. Explicitly selecting
+  the gated Wasm produced passing isolated reruns for all six:
+    canonical_worker_pokes_follow_the_pinned_boundary_without_overlapping
+    canonical_worker_pokes_respect_reserve_and_recover_after_trap
+    cycle_optimisation::mutable_alias_and_price_reads_keep_their_logical_admission_points
+    pending_admission_survives_observation_and_a_pinned_admission_boundary
+    stopped_upgrade_drains_held_historian_and_resumes_polling
+    upgrade_abandons_incomplete_poll_scratch_and_recovers_from_committed_cursor
+  The seventh initial failure was
+    native_latency_survives_production_upgrade_and_uses_autonomous_reader.
+  At its intermediate assertion the scheduled sample had already completed,
+  so its expected pending state was not observed. The same candidate and
+  exact deployed predecessor passed an isolated rerun. This is a
+  timing-sensitive fixture result; the initial failure is retained and is
+  not represented as a clean single-run matrix pass.
+  The current inventory has 172 ignored cases, including the two new
+  adaptive tests. Both passed separately. Thus all 168 applicable cases
+  have at least one passing candidate execution, with the qualification
+  above. A clean final matrix with appropriate per-case fixtures remains a
+  release-acceptance gate.
+  The sanitized per-case broad-run result list is in
+  legacy-icp-adaptive-matrix.txt. It retains each original PASS/FAIL result
+  without local receipt paths.
+
+Raw receipts retained outside the repository:
+  /home/codexdev/legacy-icp-recovery-evidence/adaptive-page-experiment/
+  The initial broad-run summary SHA-256 is
+  40040093c2cdea9f136f8917976bba6b7d051adaa79246c9e5140ab66bfada3a.
+  The isolated latency-upgrade rerun SHA-256 is
+  df5930fd8b6c5055aa73bcba5ad496a7a5bf29375007434d0f03582e040310a4.
+
+Repository checks:
+  cargo test --locked --workspace --exclude event-horizon-pocketic: PASS
+    (111 backend unit tests; complete command exit 0).
+  cargo clippy --locked --workspace --all-targets -- -D warnings: PASS.
+  cargo fmt --all -- --check: PASS.
+  Python static checks: PASS. Candid didc check: PASS.
+  Production Wasm export audit: PASS, 18 exports.
+  Complete security-scan: PASS, no vulnerabilities. Existing documented
+  maintenance exceptions remain; pin-project-lite 0.2.17 is reported yanked
+  in the unchanged lockfile.
+  Source manifest regeneration and verification: PASS.
+  Implementation revision 0bf311b GitHub Actions:
+    Behavioral Tests 47706910222: PASS.
+    ICP poke worker 47706910246: PASS.
+    Dependency Security 47706910244: PASS.
+  The first policy revision's Behavioral Tests failure occurred after all
+  Rust assertions passed: two non-ignored PocketIC tests left simulator
+  descendants holding the test runner's output pipe. The isolated-test
+  annotation correction is commit 0bf311b; no validation was disabled.
+
+Retained release qualifications:
+  Four historical release-package rehearsals require canonical artifacts.
+  Strict canonical reproducibility and a clean final regression matrix are
+  release-candidate gates. Running in-flight upgrades remain unsupported;
+  backend upgrades require stop, fully stopped confirmation, argument-free
+  upgrade, start and verification. No canonical package or deployment was
+  prepared during this page-size review.

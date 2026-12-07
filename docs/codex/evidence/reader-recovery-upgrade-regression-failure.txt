@@ -1,0 +1,19 @@
+
+running 1 test
+    Finished `release` profile [optimized] target(s) in 0.14s
+2026-12-03T17:57:47.291563Z  INFO pocket_ic_server: The PocketIC server is listening on port 40263
+2021-05-06 19:17:10.000000021 UTC: [Canister xu6vt-ul777-77777-aaacq-cai] HEALTH day=18753 observed_ledger=xp3jw-ot777-77777-aaaaa-cai reader=icp_legacy symbol=pending neuron_support=none mode=ReserveProtection liquid_cycles=199831207239948 observed_cursor=0 admission_cursor=0 watched_accounts=0 global_subscribers=0 pricing_initialized=false
+2021-05-06 19:17:10.000000028 UTC: [Canister xu6vt-ul777-77777-aaacq-cai] CONFIG observed_ledger=xp3jw-ot777-77777-aaaaa-cai symbol=ICP decimals=8 icrc2_transfer_from=true neuron_governance=rrkah-fqaaa-aaaaa-aaaaq-cai
+2021-05-06 19:17:10.000000036 UTC: [Canister xu6vt-ul777-77777-aaacq-cai] POLL_MODE_CHANGE from=ReserveProtection to=Economy liquid_cycles=2000000000000
+Error: state=Ok(DebugState { admission_bootstrapped: true, admission_next_block: 3, observed_bootstrapped: true, observed_next_block: 3, polling_mode: Economy, subscriptions: 2, global_subscriptions: 0, cmc_state: "Idle", surplus_policy: "SurplusPolicyState { initialized: true, epoch_started_at_seconds: 1620328630, epoch_min_liquid_cycles: 199636136083079, diversion_level: 0 }", surplus_destination: Some(Principal { len: 10, bytes: [127, 255, 255, 255, 255, 224, 0, 3, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] }), pricing: Pricing { initialized: true, current: Price { account_icp: 10, range_icp: 20, global_icp: 1000 }, current_effective_at: 1620328630, next: None, next_effective_at: 1622505600, next_freeze_at: 1621900800, observed_floor_xdr_permyriad: 10000, floor_observed_at: 1620328630, latest_xdr_permyriad: 10000, latest_observed_at: 1620328630, next_carried_forward_due_to_stale_rate: false } }) gate=Ok(PokeHistorianGate { entered: 0, waiting: true }) lane=Ok([false, true]) counts=Ok([1, 0]) timers=Ok(3) recovery=Ok(Ok((false, 3, 0, true))) logs=Ok("HEALTH day=18753 observed_ledger=xp3jw-ot777-77777-aaaaa-cai reader=icp_legacy symbol=pending neuron_support=none mode=ReserveProtection liquid_cycles=199831207239948 observed_cursor=0 admission_cursor=0 watched_accounts=0 global_subscribers=0 pricing_initialized=false\nCONFIG observed_ledger=xp3jw-ot777-77777-aaaaa-cai symbol=ICP decimals=8 icrc2_transfer_from=true neuron_governance=rrkah-fqaaa-aaaaa-aaaaq-cai\nPOLL_MODE_CHANGE from=ReserveProtection to=Economy liquid_cycles=2000000000000")
+
+Caused by:
+    did not observe pending Historian after a committed matching prefix
+test tests::upgrade_abandons_incomplete_poll_scratch_and_recovers_from_committed_cursor ... FAILED
+
+failures:
+
+failures:
+    tests::upgrade_abandons_incomplete_poll_scratch_and_recovers_from_committed_cursor
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 164 filtered out; finished in 10.99s

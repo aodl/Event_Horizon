@@ -1,0 +1,17 @@
+
+running 1 test
+    Finished `release` profile [optimized] target(s) in 0.17s
+    Finished `release` profile [optimized] target(s) in 0.11s
+    Finished `release` profile [optimized] target(s) in 0.11s
+    Finished `release` profile [optimized] target(s) in 0.11s
+    Finished `release` profile [optimized] target(s) in 0.11s
+2026-12-03T18:06:54.543140Z  INFO pocket_ic_server: The PocketIC server is listening on port 35913
+2021-05-06 19:17:10.000000021 UTC: [Canister xu6vt-ul777-77777-aaacq-cai] HEALTH day=18753 observed_ledger=xp3jw-ot777-77777-aaaaa-cai reader=icp_legacy symbol=pending neuron_support=none mode=ReserveProtection liquid_cycles=199831207239948 observed_cursor=0 admission_cursor=0 watched_accounts=0 global_subscribers=0 pricing_initialized=false
+2021-05-06 19:17:10.000000028 UTC: [Canister xu6vt-ul777-77777-aaacq-cai] CONFIG observed_ledger=xp3jw-ot777-77777-aaaaa-cai symbol=ICP decimals=8 icrc2_transfer_from=true neuron_governance=rrkah-fqaaa-aaaaa-aaaaq-cai
+2021-05-06 19:17:10.000000036 UTC: [Canister xu6vt-ul777-77777-aaacq-cai] POLL_MODE_CHANGE from=ReserveProtection to=Economy liquid_cycles=2000000000000
+2021-05-06 19:22:10.000000043 UTC: [Canister xu6vt-ul777-77777-aaacq-cai] Panicked at 'assertion failed: psize >= size + min_overhead', /rust/deps/dlmalloc-0.2.11/src/dlmalloc.rs:1201:9
+2021-05-06 19:22:10.000000043 UTC: [Canister xu6vt-ul777-77777-aaacq-cai] Panicked at 'assertion failed: psize >= size + min_overhead', /rust/deps/dlmalloc-0.2.11/src/dlmalloc.rs:1201:9
+2021-05-06 19:22:10.000000044 UTC: [Canister xu6vt-ul777-77777-aaacq-cai] POLL_MODE_CHANGE from=Economy to=Continuous liquid_cycles=199787546305673
+test tests::upgrade_abandons_incomplete_poll_scratch_and_recovers_from_committed_cursor ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 164 filtered out; finished in 12.69s

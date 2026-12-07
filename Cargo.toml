@@ -20,7 +20,7 @@ edition = "2021"
 publish = false
 
 [workspace.dependencies]
-candid = "0.10"
+candid = "=0.10.41"
 crc32fast = "1"
 hex = "0.4"
 ic-cdk = "0.20.1"

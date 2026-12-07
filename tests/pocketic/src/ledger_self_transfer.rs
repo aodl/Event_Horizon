@@ -159,8 +159,14 @@ fn native_latency_survives_production_upgrade_and_uses_autonomous_reader() -> Re
     }
 
     let candidate = wasm(&EVENT_HORIZON_PROD_WASM, "event-horizon", None)?;
+    let current_512 = std::env::var_os("EH_CURRENT_512_PREDECESSOR_WASM");
     let existing_latency = std::env::var_os("EH_NATIVE_LATENCY_PREDECESSOR_WASM");
-    let (predecessor, reviewed_hash) = if let Some(path) = &existing_latency {
+    let (predecessor, reviewed_hash) = if let Some(path) = &current_512 {
+        (
+            std::fs::read(path)?,
+            "8514fd7d1612c367f77398fbab167e40e043e2cc02b01ce4d91af932171485d0",
+        )
+    } else if let Some(path) = &existing_latency {
         (
             std::fs::read(path)?,
             "1caa1d9530a17a12379924caeaa349b02a8f510fd88368616fcc6f5fbde757fe",
@@ -199,9 +205,23 @@ fn native_latency_survives_production_upgrade_and_uses_autonomous_reader() -> Re
             .stable_memory_size
     };
     let original_stable_size = stable_size();
-    let upgrade = || pic.upgrade_canister(backend, candidate.clone(), candid::encode_args(())?, None)
-        .map_err(|error| anyhow!("latency upgrade: {error:?}"));
-    if existing_latency.is_none() {
+    let upgrade = || -> Result<()> {
+        if current_512.is_some() {
+            pic.stop_canister(backend, None)
+                .map_err(|error| anyhow!("stop latency backend: {error:?}"))?;
+            let status = pic.canister_status(backend, None)
+                .map_err(|error| anyhow!("latency backend status: {error:?}"))?;
+            assert_eq!(format!("{:?}", status.status), "Stopped");
+        }
+        pic.upgrade_canister(backend, candidate.clone(), candid::encode_args(())?, None)
+            .map_err(|error| anyhow!("latency upgrade: {error:?}"))?;
+        if current_512.is_some() {
+            pic.start_canister(backend, None)
+                .map_err(|error| anyhow!("restart latency backend: {error:?}"))?;
+        }
+        Ok(())
+    };
+    if existing_latency.is_none() && current_512.is_none() {
         upgrade()?;
         settle();
     }
@@ -331,9 +351,12 @@ fn native_latency_generic_archive_retry_commits_measurements_once() -> Result<()
     let result = || query::<_, Option<candid::Reserved>>(
         &env.pic, env.event_horizon, "get_demo_result", contribution,
     );
-    assert!(result()?.is_none());
-    assert!(read()?.pending);
-    assert_eq!(env.state()?.admission_next_block, contribution);
+    // The contribution and self-transfer commit as a valid prefix before the
+    // later admission aborts. The retry must leave both measurements unique.
+    assert!(result()?.is_some());
+    assert!(!read()?.pending);
+    assert_eq!(read()?.rolling.count, 1);
+    assert_eq!(env.state()?.admission_next_block, contribution + 2);
     env.set_abort_after_staged_admission(false)?;
     update::<_, ()>(&env.pic, archive, "debug_set_archive_reply_limit", 3u64)?;
     env.poll()?;

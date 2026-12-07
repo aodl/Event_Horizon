@@ -28,7 +28,7 @@ Event Horizon consists of an autonomous backend and a separately controlled cert
 
 ## Poll lane
 
-The legacy ICP reader uses pages of up to 512 blocks for both the shared stream and raw ICP admission. The ICRC-3 observed reader retains its 256-block limit. Each poll captures the first response's exclusive boundary (`chain_length` for ICP, `log_length` for ICRC-3) and never processes beyond it. Qualifying transfers independently accumulate the first qualifying block index and maximum `Nat` amount for each `(subject, target)`, capped at 256 combined specific matches per subscriber. Decoded blocks from the root ledger or its archives count as activity. Each subscriber receives at most one `poke(PokeNotification)`. Its explicit `global_activity` flag and subject-qualified `matches` are independent: global-only activity has a true flag and no matches, while specific matches may accompany either flag value.
+The legacy ICP reader starts with 512-block requests for both the shared stream and raw ICP admission and may step up to 1,024 after sustained full live replies. Interrupted attempts can reduce the effective limit; later successful full replies restore it cautiously. The ICRC-3 observed reader retains its 256-block ceiling. Each poll captures the first response's exclusive boundary (`chain_length` for ICP, `log_length` for ICRC-3) and never processes beyond it. Qualifying transfers independently accumulate the first qualifying block index and maximum `Nat` amount for each `(subject, target)`, capped at 256 combined specific matches per subscriber. Decoded blocks from the root ledger or its archives count as activity. Each subscriber receives at most one `poke(PokeNotification)`. Its explicit `global_activity` flag and subject-qualified `matches` are independent: global-only activity has a true flag and no matches, while specific matches may accompany either flag value.
 
 The reader follows callbacks advertised by the configured root ledger to fetch the next unread prefix. Descriptors cannot advance a cursor. ICRC-3 referrals stay within the delegated interval and are limited to 16 archive calls per prefix. Subscribers own authoritative reconciliation.
 
@@ -47,8 +47,12 @@ A Faucet-origin payout memo is parsed as a global declaration or an ordinary/neu
 | 6 | current/frozen pricing state |
 | 7 | authoritative funding state V2 for retained transfer, CMC notify, and surplus transfer |
 | 8 | adaptive surplus epoch, observed minimum, and diversion level |
+| 9–12 | aliases, external subscriptions and worker allowlist |
+| 13–15 | automated latency and bounded public demonstration records |
+| 16 | durable reader recovery and effective limits |
+| 17–18 | temporary per-poll recipient and target scratch maps |
 
-The final generic schema uses IDs 0–8. ID 1 keys are protocol-tagged: `0x00 || AccountIdentifier` for canonical ICP and `0x01 || principal_length || principal || effective_subaccount` for ICRC accounts. This permits one bounded stable map without reversing ICP AccountIdentifiers. ID 7 contains the canonical `FundingState` and initializes directly to `Idle`. ID 8 defaults to disabled/uninitialized level zero because that initialization is part of the live surplus policy.
+ID 1 keys are protocol-tagged: `0x00 || AccountIdentifier` for canonical ICP and `0x01 || principal_length || principal || effective_subaccount` for ICRC accounts. This permits one bounded stable map without reversing ICP AccountIdentifiers. ID 7 contains the canonical `FundingState` and initializes directly to `Idle`. ID 8 defaults to disabled/uninitialized level zero because that initialization is part of the live surplus policy. The new scratch maps are temporary and generation-scoped; committed cursors and admissions remain authoritative after interruption.
 
 ## Independent timer lanes
 

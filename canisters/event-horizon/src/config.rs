@@ -13,7 +13,8 @@ pub const JUPITER_FAUCET_CANISTER: &str = "acjuz-liaaa-aaaar-qb4qq-cai";
 pub const NNS_GOVERNANCE_CANISTER: &str = "rrkah-fqaaa-aaaaa-aaaaq-cai";
 
 pub const LEDGER_PAGE_SIZE: u64 = 256;
-pub const LEGACY_ICP_PAGE_SIZE: u64 = 512;
+pub const LEGACY_ICP_PAGE_SIZE: u64 = 1_024;
+pub const LEGACY_ICP_INITIAL_PAGE_SIZE: u64 = 512;
 pub const FUNDING_MAINTENANCE_SECONDS: u64 = 60 * 60;
 pub const RESERVE_RECHECK_SECONDS: u64 = 60 * 60;
 pub const TOP_UP_CANISTER_MEMO: u64 = 1_347_768_404;

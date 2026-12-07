@@ -1,0 +1,190 @@
+diff --git a/canisters/event-horizon/src/clients/icp_ledger.rs b/canisters/event-horizon/src/clients/icp_ledger.rs
+index e5df164..f3d7333 100644
+--- a/canisters/event-horizon/src/clients/icp_ledger.rs
++++ b/canisters/event-horizon/src/clients/icp_ledger.rs
+@@ -103,10 +103,20 @@ pub async fn query_blocks(
+ ) -> Result<QueryBlocksResponse, String> {
+     #[cfg(feature = "debug_api")]
+     QUERY_BLOCKS_CALLS.with(|calls| calls.set(calls.get() + 1));
+-    read_blocks(ledger, "query_blocks", start, length)
+-        .await?
++    let response = read_blocks(ledger, "query_blocks", start, length).await?;
++    let decoded: QueryBlocksResponse = response
+         .candid()
+-        .map_err(|e| format!("query_blocks decode: {e:?}"))
++        .map_err(|e| format!("query_blocks decode: {e:?}"))?;
++    #[cfg(feature = "debug_api")]
++    if crate::debug_legacy_replay_active() {
++        ic_cdk::println!(
++            "EH_REPLAY root {start} {length} {} {} {}",
++            decoded.blocks.len(),
++            response.len(),
++            ic_cdk::api::performance_counter(0)
++        );
++    }
++    Ok(decoded)
+ }
+
+ async fn read_blocks(
+@@ -129,12 +139,21 @@ pub async fn archive_blocks(
+     start: u64,
+     length: u64,
+ ) -> Result<Vec<Block>, String> {
+-    read_blocks(callback.0.principal, &callback.0.method, start, length)
+-        .await?
++    let response = read_blocks(callback.0.principal, &callback.0.method, start, length).await?;
++    let result = response
+         .candid::<ArchiveResult>()
+         .map_err(|e| format!("archive decode: {e:?}"))?
+-        .map(|range| range.blocks)
+-        .map_err(|e| format!("archive error: {e:?}"))
++        .map_err(|e| format!("archive error: {e:?}"))?;
++    #[cfg(feature = "debug_api")]
++    if crate::debug_legacy_replay_active() {
++        ic_cdk::println!(
++            "EH_REPLAY archive {start} {length} {} {} {}",
++            result.blocks.len(),
++            response.len(),
++            ic_cdk::api::performance_counter(0)
++        );
++    }
++    Ok(result.blocks)
+ }
+
+ #[cfg(feature = "debug_api")]
+diff --git a/canisters/event-horizon/src/config.rs b/canisters/event-horizon/src/config.rs
+index fd8e682..8a19488 100644
+--- a/canisters/event-horizon/src/config.rs
++++ b/canisters/event-horizon/src/config.rs
+@@ -13,7 +13,7 @@ pub const JUPITER_FAUCET_CANISTER: &str = "acjuz-liaaa-aaaar-qb4qq-cai";
+ pub const NNS_GOVERNANCE_CANISTER: &str = "rrkah-fqaaa-aaaaa-aaaaq-cai";
+
+ pub const LEDGER_PAGE_SIZE: u64 = 256;
+-pub const LEGACY_ICP_PAGE_SIZE: u64 = 512;
++pub const LEGACY_ICP_PAGE_SIZE: u64 = 2_000;
+ pub const FUNDING_MAINTENANCE_SECONDS: u64 = 60 * 60;
+ pub const RESERVE_RECHECK_SECONDS: u64 = 60 * 60;
+ pub const TOP_UP_CANISTER_MEMO: u64 = 1_347_768_404;
+diff --git a/canisters/event-horizon/src/lib.rs b/canisters/event-horizon/src/lib.rs
+index c61cf9d..c34dec3 100644
+--- a/canisters/event-horizon/src/lib.rs
++++ b/canisters/event-horizon/src/lib.rs
+@@ -181,6 +181,16 @@ fn poke() {
+     }
+ }
+
++#[cfg(feature = "debug_api")]
++thread_local! {
++    static DEBUG_LEGACY_REPLAY: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
++}
++
++#[cfg(feature = "debug_api")]
++pub(crate) fn debug_legacy_replay_active() -> bool {
++    DEBUG_LEGACY_REPLAY.with(std::cell::Cell::get)
++}
++
+ #[cfg(feature = "debug_api")]
+ mod debug {
+     use super::*;
+@@ -291,6 +301,16 @@ mod debug {
+         scheduler::debug_poll_once().await;
+     }
+
++    #[ic_cdk::update]
++    async fn debug_legacy_replay() -> u64 {
++        super::DEBUG_LEGACY_REPLAY.with(|active| active.set(true));
++        let before = ic_cdk::api::performance_counter(1);
++        scheduler::debug_run_lane("poll").await;
++        let instructions = ic_cdk::api::performance_counter(1).saturating_sub(before);
++        super::DEBUG_LEGACY_REPLAY.with(|active| active.set(false));
++        instructions
++    }
++
+     #[ic_cdk::update]
+     fn debug_set_abort_after_staged_admission(enabled: bool) {
+         polling::debug_set_abort_after_staged_admission(enabled);
+diff --git a/canisters/event-horizon/src/polling.rs b/canisters/event-horizon/src/polling.rs
+index c4d0e87..4d99014 100644
+--- a/canisters/event-horizon/src/polling.rs
++++ b/canisters/event-horizon/src/polling.rs
+@@ -1148,6 +1148,14 @@ async fn legacy_page(
+     cursor.flush()?;
+     processed?;
+     #[cfg(feature = "debug_api")]
++    if crate::debug_legacy_replay_active() {
++        ic_cdk::println!(
++            "EH_REPLAY page {original} {} {}",
++            blocks.len(),
++            ic_cdk::api::performance_counter(0)
++        );
++    }
++    #[cfg(feature = "debug_api")]
+     if DEBUG_EXHAUST_PAGE
+         .get()
+         .is_some_and(|(cursor, minimum)| original == cursor && blocks.len() as u64 >= minimum)
+@@ -1320,6 +1328,10 @@ async fn dispatch_scratch(generation: u64) -> Result<(), String> {
+             }
+         }
+     }
++    #[cfg(feature = "debug_api")]
++    if crate::debug_legacy_replay_active() {
++        ic_cdk::println!("EH_REPLAY dispatch {}", ic_cdk::api::performance_counter(0));
++    }
+     Ok(())
+ }
+
+diff --git a/canisters/event-horizon/src/scheduler.rs b/canisters/event-horizon/src/scheduler.rs
+index 67d04c5..adb6300 100644
+--- a/canisters/event-horizon/src/scheduler.rs
++++ b/canisters/event-horizon/src/scheduler.rs
+@@ -13,6 +13,13 @@ pub const INTERNAL_YIELD_METHOD: &str = "<event horizon internal> poll_yield";
+
+ #[ic_cdk::update(name = "<event horizon internal> poll_yield", hidden = true)]
+ fn poll_yield(generation: u64) {
++    #[cfg(feature = "debug_api")]
++    if crate::debug_legacy_replay_active() {
++        ic_cdk::println!(
++            "EH_REPLAY internal_yield {}",
++            ic_cdk::api::performance_counter(0)
++        );
++    }
+     if ic_cdk::api::msg_caller() != ic_cdk::api::canister_self() || !recovery::active(generation) {
+         ic_cdk::trap("unauthorised or stale poll continuation");
+     }
+@@ -410,6 +417,13 @@ impl Drop for AdmissionAttempt {
+ // failure during its cleanup, cannot roll back the parent's committed guard.
+ #[ic_cdk::update(name = "<event horizon internal> supervised_poll", hidden = true)]
+ async fn supervised_poll(generation: u64) {
++    #[cfg(feature = "debug_api")]
++    if crate::debug_legacy_replay_active() {
++        ic_cdk::println!(
++            "EH_REPLAY internal_poll {}",
++            ic_cdk::api::performance_counter(0)
++        );
++    }
+     if ic_cdk::api::msg_caller() != ic_cdk::api::canister_self() {
+         ic_cdk::trap("internal poll requires the canister caller");
+     }
+@@ -501,6 +515,10 @@ async fn run_poll_timer() {
+         return;
+     }
+     let result = call.await;
++    #[cfg(feature = "debug_api")]
++    if crate::debug_legacy_replay_active() {
++        ic_cdk::println!("EH_REPLAY parent {}", ic_cdk::api::performance_counter(0));
++    }
+     if !guard.owns() {
+         return;
+     }
+diff --git a/tests/pocketic/src/lib.rs b/tests/pocketic/src/lib.rs
+index 6f5b560..e09de5c 100644
+--- a/tests/pocketic/src/lib.rs
++++ b/tests/pocketic/src/lib.rs
+@@ -9610,4 +9610,7 @@ mod tests {
+     include!("cycle_optimisation.rs");
+     include!("inbound_poke.rs");
+     include!("ledger_self_transfer.rs");
++    include!("legacy_catch_up.rs");
++    include!("adaptive_production_replay.rs");
++    include!("adaptive_registry_replay.rs");
+ }

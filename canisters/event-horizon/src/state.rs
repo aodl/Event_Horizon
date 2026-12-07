@@ -1,4 +1,4 @@
-use std::{borrow::Cow, cell::RefCell};
+use std::{borrow::Cow, cell::RefCell, ops::Bound as RangeBound};
 
 use candid::{decode_one, encode_one, CandidType};
 use ic_stable_structures::{
@@ -20,7 +20,11 @@ use crate::{
 };
 use icrc_ledger_types::icrc1::account::Account;
 
-type Memory = VirtualMemory<DefaultMemoryImpl>;
+pub(crate) type Memory = VirtualMemory<DefaultMemoryImpl>;
+
+pub(crate) fn with_memory<R>(id: MemoryId, f: impl FnOnce(Memory) -> R) -> R {
+    MEMORY_MANAGER.with_borrow(|manager| f(manager.get(id)))
+}
 
 // Stable-memory IDs are part of the long-lived storage contract. Never reuse them.
 const META_MEMORY_ID: MemoryId = MemoryId::new(0);
@@ -553,26 +557,25 @@ pub fn put_global_subscriber(principal: candid::Principal) {
     });
 }
 
-#[cfg(test)]
-thread_local! { static TEST_GLOBAL_VISITS: std::cell::Cell<u64> = const { std::cell::Cell::new(0) }; }
-#[cfg(test)]
-pub(crate) fn test_global_visits() -> u64 {
-    TEST_GLOBAL_VISITS.with(std::cell::Cell::get)
-}
-
-pub fn global_subscribers() -> Vec<candid::Principal> {
+/// Bounded global membership traversal for one logical poll. The poll lane is
+/// the only production writer, so keys cannot change during its own pagination
+/// except for admissions that it deliberately processes afterward.
+pub(crate) fn global_page(
+    after: Option<candid::Principal>,
+    limit: usize,
+) -> Vec<candid::Principal> {
+    assert!(limit > 0);
     with_global_subscribers(|map| {
-        map.iter()
-            .map(|entry| {
-                #[cfg(test)]
-                TEST_GLOBAL_VISITS.with(|n| n.set(n.get() + 1));
-                candid::Principal::from_slice(&entry.key().0)
-            })
+        let start = after
+            .map(|principal| RangeBound::Excluded(PrincipalKey::from(principal)))
+            .unwrap_or_else(|| RangeBound::Unbounded);
+        map.range((start, RangeBound::Unbounded))
+            .take(limit)
+            .map(|entry| candid::Principal::from_slice(&entry.key().0))
             .collect()
     })
 }
 
-#[cfg(feature = "debug_api")]
 pub fn has_global_subscriber(principal: candid::Principal) -> bool {
     with_global_subscribers(|map| map.contains_key(&PrincipalKey::from(principal)))
 }
@@ -941,6 +944,7 @@ pub fn get_relation(
     relation_at(&key)
 }
 
+#[cfg(test)]
 fn interested(
     account: AccountKey,
     own: Option<Subscription>,
@@ -959,9 +963,199 @@ fn interested(
     });
     out
 }
+
+/// A bounded traversal position for one account's existing relations. This is
+/// transient: an interrupted poll restarts from its durable Ledger cursor.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(crate) struct WatchCursor {
+    external_after: Option<Vec<u8>>,
+    self_done: bool,
+}
+
+/// Return at most `limit` relations. The canonical shared reader's old cache
+/// sorted by semantic identity; the generic reader observed self first, then
+/// stable external-key order. The two orders are intentionally distinct.
+fn interested_batch(
+    account: AccountKey,
+    own: Option<Subscription>,
+    mut cursor: WatchCursor,
+    limit: usize,
+    canonical_order: bool,
+) -> (
+    Vec<crate::subscription::SubjectSubscription>,
+    WatchCursor,
+    bool,
+) {
+    assert!(limit > 0);
+    let prefix = ExternalKey::prefix(&account);
+    let self_relation = own.map(crate::subscription::SubjectSubscription::self_subject);
+    let self_key = self_relation
+        .as_ref()
+        .map(|relation| ExternalKey::new(&account, relation));
+    let mut out = Vec::with_capacity(limit);
+    let mut exhausted = false;
+    with_external(|map| {
+        let start = match &cursor.external_after {
+            Some(key) => RangeBound::Excluded(ExternalKey(key.clone())),
+            None => RangeBound::Included(ExternalKey(prefix.clone())),
+        };
+        let mut external = map
+            .range((start, RangeBound::Unbounded))
+            .take_while(|entry| entry.key().0.starts_with(&prefix))
+            .peekable();
+        while out.len() < limit {
+            let next = external.peek();
+            let take_self = !cursor.self_done
+                && self_relation.is_some()
+                && (!canonical_order
+                    || next.is_none()
+                    || self_key
+                        .as_ref()
+                        .is_some_and(|key| key <= next.unwrap().key()));
+            if take_self {
+                out.push(self_relation.as_ref().unwrap().clone());
+                cursor.self_done = true;
+            } else if let Some(entry) = external.next() {
+                cursor.external_after = Some(entry.key().0.clone());
+                out.push(entry.value().0);
+            } else {
+                exhausted = true;
+                break;
+            }
+        }
+        if out.len() == limit {
+            exhausted = external.peek().is_none();
+        }
+    });
+    (
+        out,
+        cursor.clone(),
+        exhausted && (cursor.self_done || self_relation.is_none()),
+    )
+}
+
+pub(crate) fn interested_icp_batch(
+    account: [u8; 32],
+    cursor: WatchCursor,
+    limit: usize,
+) -> (
+    Vec<crate::subscription::SubjectSubscription>,
+    WatchCursor,
+    bool,
+) {
+    interested_batch(
+        AccountKey::icp(account),
+        get_icp_subscription(account),
+        cursor,
+        limit,
+        true,
+    )
+}
+
+pub(crate) fn interested_icrc_batch(
+    account: Account,
+    cursor: WatchCursor,
+    limit: usize,
+) -> (
+    Vec<crate::subscription::SubjectSubscription>,
+    WatchCursor,
+    bool,
+) {
+    interested_batch(
+        AccountKey::from(account),
+        get_subscription(account),
+        cursor,
+        limit,
+        false,
+    )
+}
+
+#[cfg(test)]
+mod watcher_batch_tests {
+    use super::*;
+    use crate::subscription::SubjectSubscription;
+
+    fn fixture(account: AccountKey) {
+        let self_subscriber = candid::Principal::from_slice(&[17]);
+        with_subscriptions(|map| {
+            map.insert(
+                account.clone(),
+                SubscriptionValue(Subscription {
+                    subscriber: self_subscriber,
+                    target: WatchTarget::Subaccount(7),
+                    minimum_units: 1u8.into(),
+                }),
+            );
+        });
+        with_external(|map| {
+            for index in 0..37u8 {
+                let relation = SubjectSubscription {
+                    subject: candid::Principal::from_slice(&[index % 5, 19]),
+                    subscription: Subscription {
+                        subscriber: candid::Principal::from_slice(&[index, 20]),
+                        target: WatchTarget::Subaccount(index as u64),
+                        minimum_units: (index as u64).into(),
+                    },
+                };
+                map.insert(
+                    ExternalKey::new(&account, &relation),
+                    ExternalValue(relation),
+                );
+            }
+        });
+    }
+
+    #[test]
+    fn canonical_batch_matches_sorted_existing_watcher_snapshot() {
+        let account = [245u8; 32];
+        fixture(AccountKey::icp(account));
+        let mut expected = interested_icp(account);
+        expected.sort_by_key(SubjectSubscription::identity);
+        for limit in [1, 2, 7, 32, 64] {
+            let mut actual = Vec::new();
+            let mut cursor = WatchCursor::default();
+            for _ in 0..50 {
+                let (page, next, done) = interested_icp_batch(account, cursor, limit);
+                assert!(page.len() <= limit);
+                actual.extend(page);
+                cursor = next;
+                if done {
+                    break;
+                }
+            }
+            assert_eq!(actual, expected);
+        }
+    }
+
+    #[test]
+    fn generic_batch_matches_self_then_external_watcher_order() {
+        let account = Account {
+            owner: candid::Principal::from_slice(&[241, 17]),
+            subaccount: Some([219; 32]),
+        };
+        fixture(AccountKey::from(account));
+        let expected = interested_icrc(account);
+        for limit in [1, 2, 7, 32, 64] {
+            let mut actual = Vec::new();
+            let mut cursor = WatchCursor::default();
+            for _ in 0..50 {
+                let (page, next, done) = interested_icrc_batch(account, cursor, limit);
+                assert!(page.len() <= limit);
+                actual.extend(page);
+                cursor = next;
+                if done {
+                    break;
+                }
+            }
+            assert_eq!(actual, expected);
+        }
+    }
+}
+#[cfg(test)]
 pub fn interested_icrc(account: Account) -> Vec<crate::subscription::SubjectSubscription> {
     interested(AccountKey::from(account), get_subscription(account))
 }
+#[cfg(test)]
 pub fn interested_icp(account: [u8; 32]) -> Vec<crate::subscription::SubjectSubscription> {
     interested(AccountKey::icp(account), get_icp_subscription(account))
 }

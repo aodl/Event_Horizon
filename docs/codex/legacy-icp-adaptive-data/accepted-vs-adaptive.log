@@ -1,0 +1,16 @@
+
+running 1 test
+test tests::adaptive_vs_accepted_safety_cycle_replay ... case,implementation,ledger_blocks,net_cycles,subnet_updates,stable_bytes_before,stable_bytes_after
+0,predecessor,0,42509048,9,125_894_656,125_894_656
+0,candidate,0,42509787,9,125_894_656,125_894_656
+3,predecessor,5,43721727,9,125_894_656,134_283_264
+3,candidate,5,43717536,9,125_894_656,134_283_264
+236,predecessor,238,84679915,9,125_894_656,134_283_264
+236,candidate,238,84678292,9,125_894_656,134_283_264
+502,predecessor,504,131553009,9,125_894_656,134_283_264
+502,candidate,504,131553878,9,125_894_656,134_283_264
+1102,predecessor,1104,251126471,11,125_894_656,134_283_264
+1102,candidate,1104,251140394,11,125_894_656,134_283_264
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 174 filtered out; finished in 91.92s

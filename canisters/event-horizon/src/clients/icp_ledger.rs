@@ -1,6 +1,8 @@
 use crate::config::RESERVE_PROTECTION_CYCLES;
 #[cfg(feature = "debug_api")]
 thread_local! { static QUERY_BLOCKS_CALLS: std::cell::Cell<u64> = const { std::cell::Cell::new(0) }; }
+#[cfg(feature = "debug_api")]
+thread_local! { static QUERY_BLOCKS_REQUESTS: std::cell::RefCell<Vec<(u64, u64)>> = const { std::cell::RefCell::new(Vec::new()) }; }
 use candid::{CandidType, Deserialize, Int, Nat, Principal};
 use ic_cdk::call::{Call, CallErrorExt};
 
@@ -102,7 +104,15 @@ pub async fn query_blocks(
     length: u64,
 ) -> Result<QueryBlocksResponse, String> {
     #[cfg(feature = "debug_api")]
-    QUERY_BLOCKS_CALLS.with(|calls| calls.set(calls.get() + 1));
+    {
+        QUERY_BLOCKS_CALLS.with(|calls| calls.set(calls.get() + 1));
+        QUERY_BLOCKS_REQUESTS.with_borrow_mut(|requests| {
+            if requests.len() == 8 {
+                requests.remove(0);
+            }
+            requests.push((start, length));
+        });
+    }
     read_blocks(ledger, "query_blocks", start, length)
         .await?
         .candid()
@@ -140,6 +150,11 @@ pub async fn archive_blocks(
 #[cfg(feature = "debug_api")]
 pub fn debug_query_blocks_calls() -> u64 {
     QUERY_BLOCKS_CALLS.with(std::cell::Cell::get)
+}
+
+#[cfg(feature = "debug_api")]
+pub fn debug_query_blocks_requests() -> Vec<(u64, u64)> {
+    QUERY_BLOCKS_REQUESTS.with_borrow(Clone::clone)
 }
 
 #[derive(Clone, Debug, CandidType, Deserialize, PartialEq, Eq)]
