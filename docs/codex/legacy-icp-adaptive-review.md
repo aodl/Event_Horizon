@@ -62,3 +62,7 @@ Locked unit tests, warnings-denied Clippy, formatting, static checks, Candid val
 The accepted bounded-reader safety work and supported upgrade contract remain as documented in [reader-recovery-investigation.md](reader-recovery-investigation.md). Backend upgrades are supported by stop, confirm fully `stopped`, argument-free upgrade, start and verify. Running in-flight upgrade callback/allocator diagnostics are retained as an unsupported lifecycle limitation, not claimed fixed. Permanent Ledger failures, insufficient cycles, physical storage limits and a platform unable to execute recovery messages remain outside the autonomous liveness guarantee.
 
 The four historical `observed_54d8b4b_*` release-package rehearsals require absent canonical release artifacts and remain final release-acceptance work. A final regression matrix and canonical reproducibility gate remain separate release-candidate requirements. This draft does not prepare canonical packages, merge or deploy.
+
+## Later release-candidate validation
+
+The statements above describe the accepted policy-review revision. The subsequent [release-candidate record](legacy-icp-adaptive-release.md) tracks canonical artifacts, the complete 172-case inventory, historical package rehearsals and the two-build reproducibility gate. It retains the original failures and focused reruns rather than replacing their evidence with a later passing result.

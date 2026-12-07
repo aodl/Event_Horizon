@@ -1042,3 +1042,8 @@ must resolve that condition rather than upgrading before `stopped`.
 The subsequent local 512/1,024/2,000-block comparison and cautious restoration
 policy are recorded separately in [legacy-icp-adaptive-review.md](legacy-icp-adaptive-review.md).
 The safety-phase qualifications above remain in force for release acceptance.
+
+The later [bounded adaptive reader release-candidate record](legacy-icp-adaptive-release.md)
+reconciles these historical qualifications against the final package and managed
+validation run. The running-upgrade callback and allocator observations remain
+retained evidence of the unsupported lifecycle; they are not described as fixed.
