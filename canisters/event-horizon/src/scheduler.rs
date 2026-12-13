@@ -605,6 +605,11 @@ async fn run_funding_timer() {
     debug_note_start(Lane::Funding);
     maybe_debug_exercise_overlap(Lane::Funding).await;
     let trap_after_await = take_debug_post_await_trap(Lane::Funding);
+    // Ordinary daily HEALTH runs in pricing. The trial keeps the existing
+    // report through this hourly lane once profile discovery has completed.
+    if config::NANO_TRIAL && state::read_instance_config().observed_profile.is_some() {
+        logging::daily_health();
+    }
     let cycles_minted = funding::run_funding_maintenance().await;
     maybe_debug_trap_after_await(trap_after_await, "funding");
     if cycles_minted {

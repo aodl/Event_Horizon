@@ -149,6 +149,13 @@ fn nano_trial_zero_cycles_autonomous_read_only_and_stopped_upgrade() -> Result<(
     wait_for_poke_test(&pic, "trial recovers after a local Ledger rejection", || {
         Ok(demo(recovered)?.is_some())
     })?;
+    let logs = pic
+        .fetch_canister_logs(trial, Principal::anonymous())
+        .map_err(|e| anyhow!("{e:?}"))?;
+    assert!(logs.iter().any(|r| {
+        let text = String::from_utf8_lossy(&r.content);
+        text.starts_with("HEALTH ") && text.contains("mode=Continuous liquid_cycles=0")
+    }));
     let sample = summary(trial)?;
     assert_eq!(sample.latest_attempt_ns, None);
     assert!(!sample.pending);
