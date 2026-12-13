@@ -13,8 +13,7 @@ CARGO_PROFILE_RELEASE_OPT_LEVEL=2 cargo build --locked --target wasm32-unknown-u
   --release -p event-horizon --no-default-features --features nano_trial
 wasm="$trial/artifacts/event_horizon_nano_trial.wasm"
 ic-wasm "$CARGO_TARGET_DIR/wasm32-unknown-unknown/release/event_horizon.wasm" -o "$wasm" shrink
-python3 tools/audit-wasm.py "$wasm" --backend
-strings "$wasm" | awk '/NANO_TRIAL_PROFILE/ {found=1} END {exit !found}'
+python3 tools/audit-wasm.py "$wasm" --nano-trial
 git rev-parse HEAD > "$trial/artifacts/source-revision.txt"
 {
   rustc --version
