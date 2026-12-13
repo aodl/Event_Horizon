@@ -114,6 +114,18 @@ fn nano_trial_zero_cycles_autonomous_read_only_and_stopped_upgrade() -> Result<(
         account: account_id(trial, [0; 32]),
         e8s: 100_000_000,
     })?;
+    let funded_suffix = b"D.0".to_vec();
+    update::<_, ()>(&pic, historian, "debug_set_route", SetRoute {
+        destination_canister_id: trial,
+        memo: funded_suffix.clone(),
+        total_e8s: 100_000_000_000,
+    })?;
+    update::<_, u64>(&pic, ledger, "debug_append_transfer", Append {
+        from: account_id(Principal::from_text("acjuz-liaaa-aaaar-qb4qq-cai")?, [0; 32]),
+        to: account_id(trial, [0; 32]),
+        amount_e8s: 100_000_000,
+        icrc1_memo: Some(funded_suffix),
+    })?;
     let index = append()?;
     wait_for_poke_test(&pic, "zero-cycle autonomous Ledger commit", || {
         Ok(demo(index)?.is_some_and(|row| row.block_index == index))
@@ -154,7 +166,9 @@ fn nano_trial_zero_cycles_autonomous_read_only_and_stopped_upgrade() -> Result<(
         .map_err(|e| anyhow!("{e:?}"))?;
     assert!(logs.iter().any(|r| {
         let text = String::from_utf8_lossy(&r.content);
-        text.starts_with("HEALTH ") && text.contains("mode=Continuous liquid_cycles=0")
+        text.starts_with("HEALTH ")
+            && text.contains("mode=Continuous liquid_cycles=0")
+            && text.contains("watched_accounts=0 global_subscribers=0")
     }));
     let sample = summary(trial)?;
     assert_eq!(sample.latest_attempt_ns, None);

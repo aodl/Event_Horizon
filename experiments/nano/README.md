@@ -51,6 +51,22 @@ After approval, the operator performs these steps:
 
    Verify the resulting **new canister ID**, actual subnet via registry/console, installed hash via certified state, zero cycles and independent configuration before using it. If creation succeeds and installation fails, preserve and verify that mapping and subnet before retrying with `--no-create`. For later upgrade, explicitly stop that new principal, confirm fully stopped, install the reviewed trial Wasm in upgrade mode with no replacement arguments, start and verify preserved evidence, cursor and autonomous restart. Exercise supported management permissions through the actual linked identity/operator route. Do not work around engine authorization by using the production controller.
 
+### Read-only smoke commands
+
+Use ICP CLI 1.2.0 from the nested project. Keep the console-linked identity in the operator's local keyring or approved encrypted credential storage and pass it by name on authorized deployment commands. The workstation and browser must share the sign-in loopback. A delegated remote session, if explicitly approved, belongs outside the repository. Smoke checks below use the anonymous identity. Record the engine ID, CloudEngine subnet principal, console host, operator/deployer public principal, and the newly created trial canister principal. The console invoice and funded-to receipt can be shared with payment details removed.
+
+```bash
+icp canister status "$TRIAL_CANISTER" --public -n ic --identity anonymous --json
+icp canister status "$TRIAL_CANISTER" -n ic --identity anonymous --json
+icp canister logs "$TRIAL_CANISTER" -n ic --identity anonymous
+icp canister call "$TRIAL_CANISTER" get_instance '()' --query -n ic --identity anonymous --candid ../../canisters/event-horizon/event_horizon.did
+icp canister call "$TRIAL_CANISTER" get_latency_summary '()' --query -n ic --identity anonymous --candid ../../canisters/event-horizon/event_horizon.did
+icp canister call "$TRIAL_CANISTER" preview_subscription '("D.0")' --query -n ic --identity anonymous --candid ../../canisters/event-horizon/event_horizon.did
+node ../../tools/scripts/check-ledger-count.mjs --live
+```
+
+Verify the trial principal's registry subnet against the reviewed console selection as well as the installed hash. Compare timestamped Ledger tips with advancing trial HEALTH cursors. After a separately authorised manual deposit, query `get_demo_result` by its Ledger block index. The demo measures **Ledger inclusion to backend commit** across canister clocks. The production scheduled probe measures **backend submission to backend commit** on the backend clock. Keep these series distinct.
+
 ## Observation and decision
 
 - **First hour.** Confirm the initial log, continuous public cadence, live ICP profile, Historian aliases, near-tip prospective start, zero cycles, and no outbound value moves. Read current public health and verify production remains in its separate environment. Check the first exact progress evidence against independent signed Ledger tip samples. A profile failure, unbounded-call rejection or non-advancing cursor after the fixed recovery allowance is a blocker to continued trial activity.

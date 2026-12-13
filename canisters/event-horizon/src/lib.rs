@@ -97,6 +97,9 @@ fn post_upgrade(callers: Option<Vec<Principal>>) {
 }
 
 #[cfg(all(feature = "nano_trial", not(feature = "debug_api")))]
+const NANO_FORBIDDEN_CANISTER: &str = "eo6ei-gaaaa-aaaar-qchra-cai";
+
+#[cfg(all(feature = "nano_trial", not(feature = "debug_api")))]
 fn validate_nano_trial(
     ledger: Principal,
     sns: Option<Principal>,
@@ -106,7 +109,7 @@ fn validate_nano_trial(
 ) {
     assert_ne!(
         ic_cdk::api::canister_self().to_text(),
-        "eo6ei-gaaaa-aaaar-qchra-cai",
+        NANO_FORBIDDEN_CANISTER,
         "Nano trial cannot run on the canonical backend"
     );
     assert_eq!(

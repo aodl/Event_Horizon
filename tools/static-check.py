@@ -492,7 +492,15 @@ assert 'compatible non-ICP ledgers are read through ICRC-3' in frontend_index
 
 backend_src='\n'.join(p.read_text(errors='ignore') for p in (root/'canisters/event-horizon/src').rglob('*.rs'))
 production_backend_src='\n'.join(p.read_text(errors='ignore').split('#[cfg(test)]')[0] for p in (root/'canisters/event-horizon/src').rglob('*.rs'))
-assert 'eo6ei-gaaaa-aaaar-qchra-cai' not in production_backend_src
+# Only this explicitly gated install/upgrade guard may name the canonical ID.
+# The separate canonical Wasm audit still rejects the identity and Nano marker.
+nano_guard = (
+    '#[cfg(all(feature = "nano_trial", not(feature = "debug_api")))]\n'
+    'const NANO_FORBIDDEN_CANISTER: &str = "eo6ei-gaaaa-aaaar-qchra-cai";'
+)
+backend_lib = (root/'canisters/event-horizon/src/lib.rs').read_text()
+assert backend_lib.count(nano_guard) == 1
+assert 'eo6ei-gaaaa-aaaar-qchra-cai' not in production_backend_src.replace(nano_guard, '', 1)
 assert 'observed_ledger: Principal' in backend_src
 assert 'ryjl3-tyaaa-aaaaa-aaaba-cai' in backend_src, 'fixed protocol ICP ledger missing'
 assert 'rrkah-fqaaa-aaaaa-aaaaq-cai' in backend_src, 'fixed NNS Governance missing'
@@ -524,7 +532,20 @@ for forbidden in ['install_code(', 'reinstall_code(', 'update_settings(']:
 # Current CDK releases expose the exact spendable balance separately from total balance.
 # Cadence and reserve gates must use liquid cycles so outstanding-call reservations cannot
 # make Event Horizon believe it has more immediately spendable cycles than it does.
-assert 'canister_cycle_balance()' not in backend_src
+# The Nano installer checks total balance exactly once to reject a charged
+# canister. The exception must stay in the feature-gated installation guard.
+nano_validator = '#[cfg(all(feature = "nano_trial", not(feature = "debug_api")))]\nfn validate_nano_trial('
+assert backend_lib.count(nano_validator) == 1
+nano_validator_body = backend_lib.split(nano_validator, 1)[1].split('\n}', 1)[0]
+nano_zero_check = (
+    'assert_eq!(\n'
+    '        ic_cdk::api::canister_cycle_balance(),\n'
+    '        0,\n'
+    '        "Nano trial requires a zero-cycle canister"\n'
+    '    );'
+)
+assert nano_validator_body.count(nano_zero_check) == 1
+assert 'canister_cycle_balance()' not in backend_src.replace(nano_zero_check, '', 1)
 assert 'canister_liquid_cycle_balance()' in backend_src
 
 scheduler=(root/'canisters/event-horizon/src/scheduler.rs').read_text()
