@@ -68,7 +68,7 @@ fn nano_trial_zero_cycles_autonomous_read_only_and_stopped_upgrade() -> Result<(
     let normal = pic.create_canister_with_params(
         None,
         CreateCanisterParams {
-            cycles: Some(100_000_000_000),
+            cycles: Some(800_000_000_000),
             settings: Some(pocket_ic::CanisterSettings {
                 freezing_threshold: Some(0u8.into()),
                 ..Default::default()
@@ -84,7 +84,9 @@ fn nano_trial_zero_cycles_autonomous_read_only_and_stopped_upgrade() -> Result<(
         sns_root: None,
         surplus_canister: None,
     });
+    eprintln!("free CloudEngine backend {trial}, ordinary low-reserve backend {normal}");
     pic.install_canister(trial, trial_wasm.clone(), init()?, None);
+    assert_eq!(pic.cycle_balance(trial), 0);
     pic.install_canister(normal, standard_wasm, init()?, None);
     let preview = || -> Result<bool> {
         let result: Result<SubscriptionPreview, String> =
