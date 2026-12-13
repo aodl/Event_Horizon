@@ -135,8 +135,9 @@ async fn fetch() -> Result<(), String> {
             "list_canister_aliases",
         )
         .with_arg(&args);
-        if ic_cdk::api::canister_liquid_cycle_balance()
-            < config::RESERVE_PROTECTION_CYCLES.saturating_add(call.get_cost())
+        if !config::NANO_TRIAL
+            && ic_cdk::api::canister_liquid_cycle_balance()
+                < config::RESERVE_PROTECTION_CYCLES.saturating_add(call.get_cost())
         {
             return Err(config::RESERVE_PROTECTION_ERROR.into());
         }

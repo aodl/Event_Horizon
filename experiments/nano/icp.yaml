@@ -1,0 +1,16 @@
+canisters:
+  - name: event_horizon_nano_trial
+    settings:
+      status_visibility: public
+      log_visibility: public
+      log_memory_limit: 16384
+    build:
+      steps:
+        - type: script
+          commands:
+            - ./copy-reviewed-wasm
+environments:
+  - name: nano_trial
+    network: ic
+    canisters:
+      - event_horizon_nano_trial

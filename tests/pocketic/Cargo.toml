@@ -5,6 +5,7 @@ edition = "2021"
 publish = false
 [features]
 optimisation_benchmarks = []
+nano_trial_test = []
 
 [dependencies]
 anyhow = { workspace = true }

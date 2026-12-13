@@ -337,6 +337,10 @@ async fn available_after_measurement(
 }
 
 pub async fn run_funding_maintenance() -> bool {
+    // Preserve the independent scheduler audit without moving ICP.
+    if config::NANO_TRIAL {
+        return false;
+    }
     let runtime = config::runtime();
     let liquid_cycles = liquid_cycles();
     let policy = surplus::observe(

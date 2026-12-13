@@ -9619,4 +9619,6 @@ mod tests {
     include!("inbound_poke.rs");
     include!("adaptive_page.rs");
     include!("ledger_self_transfer.rs");
+    #[cfg(feature = "nano_trial_test")]
+    include!("nano_trial.rs");
 }

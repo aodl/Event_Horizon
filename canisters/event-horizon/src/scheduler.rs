@@ -25,8 +25,9 @@ pub(crate) async fn yield_reader(generation: u64) -> Result<(), String> {
     let call =
         ic_cdk::call::Call::bounded_wait(ic_cdk::api::canister_self(), INTERNAL_YIELD_METHOD)
             .with_arg(generation);
-    if ic_cdk::api::canister_liquid_cycle_balance()
-        < config::RESERVE_PROTECTION_CYCLES.saturating_add(call.get_cost())
+    if !config::NANO_TRIAL
+        && ic_cdk::api::canister_liquid_cycle_balance()
+            < config::RESERVE_PROTECTION_CYCLES.saturating_add(call.get_cost())
     {
         return Err("reserve protection before poll continuation".into());
     }
@@ -494,7 +495,9 @@ async fn run_poll_timer() {
     let call =
         ic_cdk::call::Call::unbounded_wait(ic_cdk::api::canister_self(), INTERNAL_POLL_METHOD)
             .with_arg(generation);
-    if liquid_cycles() < config::RESERVE_PROTECTION_CYCLES.saturating_add(call.get_cost()) {
+    if !config::NANO_TRIAL
+        && liquid_cycles() < config::RESERVE_PROTECTION_CYCLES.saturating_add(call.get_cost())
+    {
         recovery::complete(generation, false);
         schedule_poll(Duration::from_secs(config::RESERVE_RECHECK_SECONDS));
         guard.finish();
@@ -631,7 +634,11 @@ fn liquid_cycles() -> u128 {
 fn refresh_polling_mode() -> PollingMode {
     let balance = liquid_cycles();
     let mut meta = state::read_metadata();
-    let mode = next_mode(meta.polling_mode, balance);
+    let mode = if config::NANO_TRIAL {
+        PollingMode::Continuous
+    } else {
+        next_mode(meta.polling_mode, balance)
+    };
     if mode != meta.polling_mode {
         logging::poll_mode_change(meta.polling_mode, mode, balance);
         meta.polling_mode = mode;
@@ -685,7 +692,11 @@ pub fn start() {
         schedule_poll(Duration::ZERO);
     }
     schedule_funding(Duration::ZERO);
-    schedule_pricing(Duration::ZERO);
+    // The funding timer still audits a lost poll timer every hour, even
+    // while funding work and the daily pricing lane are disabled on Nano.
+    if !config::NANO_TRIAL {
+        schedule_pricing(Duration::ZERO);
+    }
 }
 
 #[cfg(feature = "debug_api")]

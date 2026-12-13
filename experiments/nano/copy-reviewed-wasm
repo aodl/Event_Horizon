@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+set -euo pipefail
+: "${ICP_WASM_OUTPUT_PATH:?required by icp build}"
+trial=$(cd "$(dirname "$0")" && pwd)
+(
+  cd "$trial/artifacts"
+  sha256sum --check --status SHA256SUMS
+  test "$(cat source-revision.txt)" = "$(git rev-parse HEAD)"
+)
+artifact="$trial/artifacts/event_horizon_nano_trial.wasm"
+strings "$artifact" | awk '/NANO_TRIAL_PROFILE/ {found=1} END {exit !found}'
+cp -- "$artifact" "$ICP_WASM_OUTPUT_PATH"

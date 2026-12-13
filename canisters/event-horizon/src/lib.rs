@@ -42,6 +42,14 @@ pub use subscription::{merge_subscription, Subscription, WatchTarget};
 #[cfg(not(feature = "debug_api"))]
 #[ic_cdk::init]
 fn init(args: InitArgs) {
+    #[cfg(feature = "nano_trial")]
+    validate_nano_trial(
+        args.observed_ledger,
+        args.sns_root,
+        args.surplus_canister,
+        args.icp_admission_notifier,
+        args.allowed_poke_callers.as_deref(),
+    );
     let icp_ledger =
         config::RuntimeConfig::production(args.observed_ledger, args.surplus_canister).icp_ledger;
     instance::validate_init(
@@ -72,9 +80,51 @@ fn init(args: InitArgs) {
 #[cfg(not(feature = "debug_api"))]
 #[ic_cdk::post_upgrade(decode_with = "decode_poke_upgrade")]
 fn post_upgrade(callers: Option<Vec<Principal>>) {
+    #[cfg(feature = "nano_trial")]
+    {
+        let instance = state::read_instance_config();
+        validate_nano_trial(
+            instance.observed_ledger,
+            instance.sns_root,
+            instance.surplus_canister,
+            instance.icp_admission_notifier,
+            callers.as_deref(),
+        );
+    }
     restore_poke_callers(callers);
     scheduler::start();
     aliases::start();
+}
+
+#[cfg(all(feature = "nano_trial", not(feature = "debug_api")))]
+fn validate_nano_trial(
+    ledger: Principal,
+    sns: Option<Principal>,
+    surplus: Option<Principal>,
+    notifier: Option<Principal>,
+    callers: Option<&[Principal]>,
+) {
+    assert_ne!(
+        ic_cdk::api::canister_self().to_text(),
+        "eo6ei-gaaaa-aaaar-qchra-cai",
+        "Nano trial cannot run on the canonical backend"
+    );
+    assert_eq!(
+        ic_cdk::api::canister_cycle_balance(),
+        0,
+        "Nano trial requires a zero-cycle canister"
+    );
+    assert!(
+        ledger.to_text() == config::ICP_LEDGER_CANISTER
+            && sns.is_none()
+            && surplus.is_none()
+            && notifier.is_none()
+            && callers.is_none_or(<[Principal]>::is_empty),
+        "Nano trial requires canonical ICP, no destinations and no wake callers"
+    );
+    ic_cdk::println!(
+        "NANO_TRIAL_PROFILE continuous=true funding=false admission=false wakes=false"
+    );
 }
 
 #[ic_cdk::query]
@@ -146,6 +196,9 @@ enum PokeWake {
 }
 
 fn authorised_poke(caller: Principal) -> Option<PokeWake> {
+    if config::NANO_TRIAL {
+        return None;
+    }
     let runtime = config::runtime();
     if runtime.observed_ledger == runtime.icp_ledger {
         state::is_allowed_poke_caller(caller).then_some(PokeWake::Poll)
