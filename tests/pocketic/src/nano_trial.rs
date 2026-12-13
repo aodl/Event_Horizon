@@ -110,9 +110,18 @@ fn nano_trial_zero_cycles_autonomous_read_only_and_stopped_upgrade() -> Result<(
     for _ in 0..40 {
         pic.tick();
     }
+    update::<_, ()>(&pic, ledger, "debug_set_balance", SetBalance {
+        account: account_id(trial, [0; 32]),
+        e8s: 100_000_000,
+    })?;
     let index = append()?;
     wait_for_poke_test(&pic, "zero-cycle autonomous Ledger commit", || {
         Ok(demo(index)?.is_some_and(|row| row.block_index == index))
+    }).with_context(|| {
+        let logs = pic.fetch_canister_logs(trial, Principal::anonymous())
+            .map(|records| records.into_iter().map(|r| String::from_utf8_lossy(&r.content).into_owned()).collect::<Vec<_>>())
+            .map_err(|e| format!("{e:?}"));
+        format!("trial logs: {logs:?}")
     })?;
     assert!(pic.update_call(trial, Principal::anonymous(), "poke", candid::encode_args(())?).is_err());
 
