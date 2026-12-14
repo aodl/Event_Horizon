@@ -450,6 +450,10 @@ async fn prepare_admission(
     to: &[u8],
     memo: Option<&[u8]>,
 ) -> Option<PreparedAdmission> {
+    // The public-Ledger feasibility trial does not admit funded subscriptions.
+    if config::NANO_TRIAL {
+        return None;
+    }
     let memo = memo?;
     let (faucet, own) = context.accounts();
     if account_id(from) != Some(*faucet) || account_id(to) != Some(*own) {

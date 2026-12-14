@@ -9,6 +9,7 @@ crate-type = ["cdylib", "rlib"]
 
 [features]
 debug_api = []
+nano_trial = []
 
 [dependencies]
 candid = { workspace = true }

@@ -58,6 +58,7 @@ def main() -> None:
     ap.add_argument("wasm")
     mode = ap.add_mutually_exclusive_group(required=True)
     mode.add_argument("--backend", action="store_true")
+    mode.add_argument("--nano-trial", action="store_true")
     mode.add_argument("--frontend", action="store_true")
     args = ap.parse_args()
     data = Path(args.wasm).read_bytes()
@@ -70,9 +71,14 @@ def main() -> None:
         if n.startswith(("canister_update ", "canister_query ", "canister_composite_query "))
         and n != internal_timer
     ]
-    if args.backend:
-        if b"eo6ei-gaaaa-aaaar-qchra-cai" in data:
-            raise SystemExit("generic backend must not embed the canonical instance identity")
+    if args.backend or args.nano_trial:
+        canonical_identity = b"eo6ei-gaaaa-aaaar-qchra-cai"
+        nano_marker = b"NANO_TRIAL_PROFILE"
+        if args.nano_trial:
+            if nano_marker not in data or canonical_identity not in data:
+                raise SystemExit("Nano backend is missing its profile or canonical-instance guard")
+        elif canonical_identity in data or nano_marker in data:
+            raise SystemExit("generic backend must not embed the canonical identity or Nano profile")
         expected = ["canister_query get_demo_result", "canister_query get_instance",
                     "canister_query get_latency_history", "canister_query get_latency_summary",
                     "canister_query get_pricing", "canister_query preview_subscription", "canister_update poke",

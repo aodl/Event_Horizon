@@ -126,8 +126,9 @@ async fn read_blocks(
     length: u64,
 ) -> Result<ic_cdk::call::Response, String> {
     let call = Call::bounded_wait(ledger, method).with_arg(&GetBlocksArgs { start, length });
-    if ic_cdk::api::canister_liquid_cycle_balance()
-        < RESERVE_PROTECTION_CYCLES.saturating_add(call.get_cost())
+    if !crate::config::NANO_TRIAL
+        && ic_cdk::api::canister_liquid_cycle_balance()
+            < RESERVE_PROTECTION_CYCLES.saturating_add(call.get_cost())
     {
         return Err(crate::config::RESERVE_PROTECTION_ERROR.into());
     }

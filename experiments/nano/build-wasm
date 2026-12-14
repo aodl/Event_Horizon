@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+set -euo pipefail
+trial=$(cd "$(dirname "$0")" && pwd)
+cd "$trial/../.."
+git diff HEAD --quiet || {
+  echo "Build the Nano artifact from a committed source tree." >&2
+  exit 1
+}
+mkdir -p "$trial/artifacts"
+export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$PWD/target/nano-trial}"
+export RUSTFLAGS="${RUSTFLAGS:-} --remap-path-prefix=$PWD=/build"
+CARGO_PROFILE_RELEASE_OPT_LEVEL=2 cargo build --locked --target wasm32-unknown-unknown \
+  --release -p event-horizon --no-default-features --features nano_trial
+wasm="$trial/artifacts/event_horizon_nano_trial.wasm"
+ic-wasm "$CARGO_TARGET_DIR/wasm32-unknown-unknown/release/event_horizon.wasm" -o "$wasm" shrink
+python3 tools/audit-wasm.py "$wasm" --nano-trial
+git rev-parse HEAD > "$trial/artifacts/source-revision.txt"
+{
+  rustc --version
+  cargo --version
+  ic-wasm --version
+} > "$trial/artifacts/toolchain.txt"
+(
+  cd "$trial/artifacts"
+  sha256sum event_horizon_nano_trial.wasm source-revision.txt toolchain.txt > SHA256SUMS
+)

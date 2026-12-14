@@ -6,6 +6,9 @@
 use candid::{CandidType, Principal};
 use serde::{Deserialize, Serialize};
 
+/// Code selected only by the isolated Nano artifact build.
+pub const NANO_TRIAL: bool = cfg!(feature = "nano_trial");
+
 pub const ICP_LEDGER_CANISTER: &str = "ryjl3-tyaaa-aaaaa-aaaba-cai";
 pub const CMC_CANISTER: &str = "rkp4c-7iaaa-aaaaa-aaaca-cai";
 pub const JUPITER_HISTORIAN_CANISTER: &str = "j5gs6-uiaaa-aaaar-qb5cq-cai";

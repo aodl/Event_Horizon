@@ -122,8 +122,14 @@ async fn checked_call(
     if let Some(ref arg) = arg {
         call = call.with_raw_args(arg);
     }
-    if ic_cdk::api::canister_liquid_cycle_balance()
-        < RESERVE_PROTECTION_CYCLES.saturating_add(call.get_cost())
+    // Canonical ICP also uses this client for read-only ICRC-1 profile discovery.
+    if !(crate::config::NANO_TRIAL
+        && matches!(
+            method,
+            "icrc1_supported_standards" | "icrc1_symbol" | "icrc1_decimals"
+        ))
+        && ic_cdk::api::canister_liquid_cycle_balance()
+            < RESERVE_PROTECTION_CYCLES.saturating_add(call.get_cost())
     {
         return Err(crate::config::RESERVE_PROTECTION_ERROR.into());
     }
