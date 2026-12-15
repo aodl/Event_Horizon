@@ -1,0 +1,26 @@
+diff --git a/canisters/event-horizon/src/lib.rs b/canisters/event-horizon/src/lib.rs
+index a88a7e8..e95136f 100644
+--- a/canisters/event-horizon/src/lib.rs
++++ b/canisters/event-horizon/src/lib.rs
+@@ -354,0 +355,5 @@ mod debug {
++    #[ic_cdk::query]
++    fn debug_last_poll_instructions() -> u64 {
++        scheduler::debug_last_poll_instructions()
++    }
++
+diff --git a/canisters/event-horizon/src/scheduler.rs b/canisters/event-horizon/src/scheduler.rs
+index b2c288b..fa68959 100644
+--- a/canisters/event-horizon/src/scheduler.rs
++++ b/canisters/event-horizon/src/scheduler.rs
+@@ -54,0 +55,2 @@ thread_local! {
++    static DEBUG_POLL_CONTEXT: Cell<u64> = const { Cell::new(0) };
++    #[cfg(feature = "debug_api")]
+@@ -708,0 +711 @@ pub async fn debug_poll_once() {
++    let start = ic_cdk::api::performance_counter(1);
+@@ -716,0 +720,6 @@ pub async fn debug_poll_once() {
++    DEBUG_POLL_CONTEXT.set(ic_cdk::api::performance_counter(1).saturating_sub(start));
++}
++
++#[cfg(feature = "debug_api")]
++pub fn debug_last_poll_instructions() -> u64 {
++    DEBUG_POLL_CONTEXT.get()

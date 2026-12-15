@@ -1,0 +1,19 @@
+running 1 test
+test tests::legacy_archive_ranges_are_bounded_and_failures_hold_the_next_prefix ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 174 filtered out; finished in 22.33s
+
+
+running 2 tests
+test tests::generic_icrc3_recovers_archive_between_root_local_blocks ... ok
+test tests::generic_icrc3_recovers_archived_first_match_before_live_maximum ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 173 filtered out; finished in 91.52s
+
+
+running 1 test
+test tests::watcher_continuation_instruction_exhaustion_discards_old_scratch ... continuation_recovery nominal_instruction_cycles=Some(38237617859) balance_debit=38940549859 stable=134_283_264->151_060_480 wasm=1_310_720->1_310_720
+watcher_continuation_recovery=POLL_EXECUTION_INTERRUPTED call rejected: 5 - IC0522: Error from Canister xu6vt-ul777-77777-aaacq-cai: Canister exceeded the limit of 40000000000 instructions for single message execution.. | READER_ATTEMPT_INTERRUPTED stream=SharedIcp cursor=0 attempted=512 retry_limit=256
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 174 filtered out; finished in 118.09s

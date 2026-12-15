@@ -1,0 +1,8 @@
+6b9f28436ce6cf9a2ba44d3622112b73058f2749
+event_horizon_nano_trial.wasm: OK
+source-revision.txt: OK
+toolchain.txt: OK
+b68d211b424e4249827c031ae0cc643ccef9571004370bf88aca7f003d500050  candidate/experiments/nano/artifacts/event_horizon_nano_trial.wasm
+b68d211b424e4249827c031ae0cc643ccef9571004370bf88aca7f003d500050  experiments/nano/.icp/cache/artifacts/event_horizon_nano_trial
+candidate/experiments/nano/artifacts/event_horizon_nano_trial.wasm: export audit passed (19 exports)
+generic backend must not embed the canonical identity or Nano profile

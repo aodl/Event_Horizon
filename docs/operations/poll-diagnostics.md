@@ -65,46 +65,10 @@ the only controller, an operator cannot authenticate as that canister and a
 replicated governance call will be rejected. Keep the current controller rule
 unless a future governance design explicitly reviews access.
 
-## Proposed instrumented Nano activation
+## Nano activation after observation close
 
-Use the reviewed installed artifact as the rollback reference and approve the
-exact candidate Wasm SHA-256, source revision, target ID, controller and UTC
-change interval. Export the existing observation samples, raw probe receipts,
-certified installed hash, routing, controllers, signed status, configuration,
-aliases, available HEALTH cursor and existing demo results. Checksum the
-evidence. Record the latest probe block and independently sampled Ledger tip.
-The existing public interface does not expose an instantaneous pre-stop cursor,
-so bound it using the latest HEALTH and confirmed demos, and verify exact
-cursor continuity with the local upgrade test. Keep the observation and probe
-jobs running.
-
-When authorised, choose a gap immediately after a completed scheduled probe
-and with ample time before the next transfer. Confirm the probe job has no
-unresolved attempt. Stop only the trial ID with the existing VM controller,
-wait until full management status reports Stopped, and install the candidate
-using upgrade mode with the same trial mapping and no constructor arguments.
-Start the canister. Check the certified hash, controller set, Running,
-Continuous, zero cycles, Ledger profile and aliases. Read the existing demo
-results by their recorded block indices, verify Ledger progress, and retrieve
-the new diagnostic epoch with the controller query. The initial snapshot will
-expose the first new generation and subsequent commits without resetting
-subscription, cursor or latency state.
-
-With separate approval, record an explicit table of the old and new approved
-hash paired with the observed stop, install and start times before publishing
-the transition. The closing report must accept the two hashes in their approved
-intervals, retain existing raw samples, classify status gaps inside the change
-window, and flag other hashes or unexplained stops. Update only the observer's
-reporting interpretation when authorised; keep its schedule and records. A
-probe whose submission, inclusion or commit overlaps the stop-to-first-healthy
-poll interval is an upgrade-overlap case. Retain it and exclude it from
-uninterrupted timing comparisons. Never replay it. The independent schedule
-retains its remaining slots and its existing fee and count limits.
-
-If the candidate is approved after the December 15 18:30 UTC sample and before
-the next slot, six scheduled probes remain. After the December 16 00:30 sample,
-five remain. Verify actual remaining slots from the existing scheduler before
-selecting a change window. This can provide a few directly attributed
-observations but will split a small series across artifacts. If validation or
-review is incomplete, preserve the original observation until close. The
-remaining probes cannot establish a tail distribution or a hardware benchmark.
+The Nano trial keeps the original Wasm through completion of the 72-hour
+observation and finite probe experiment. The
+[review assessment and stopped-upgrade procedure](poll-diagnostics-review/assessment.md)
+records the exact candidate, evidence and separately approved activation
+steps.

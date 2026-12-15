@@ -1,0 +1,6 @@
+running 1 test
+test tests::watcher_continuation_instruction_exhaustion_discards_old_scratch ... continuation_recovery nominal_instruction_cycles=Some(38237858365) balance_debit=38940790365 stable=134_283_264->151_060_480 wasm=1_310_720->1_310_720
+watcher_continuation_recovery=POLL_EXECUTION_INTERRUPTED call rejected: 5 - IC0522: Error from Canister xu6vt-ul777-77777-aaacq-cai: Canister exceeded the limit of 40000000000 instructions for single message execution.. | READER_ATTEMPT_INTERRUPTED stream=SharedIcp cursor=0 attempted=512 retry_limit=256
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 174 filtered out; finished in 127.86s

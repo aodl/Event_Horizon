@@ -1,0 +1,9 @@
+26a18404d12f9c7d60b3e420d9e085a95f971ae838f94d44c1ade63283f66a4e  trial-baseline/experiments/nano/artifacts/event_horizon_nano_trial.wasm
+b68d211b424e4249827c031ae0cc643ccef9571004370bf88aca7f003d500050  candidate/experiments/nano/artifacts/event_horizon_nano_trial.wasm
+72254860650f006e4ae548b53c65feefd5d24b2e127fa4b0d110db3047cf5f7d  review-artifacts/ordinary.wasm
+
+running 1 test
+test tests::nano_trial_zero_cycles_autonomous_read_only_and_stopped_upgrade ... free CloudEngine backend pi33i-pt777-77776-aaaaa-cai, ordinary low-reserve backend dllsh-pd777-77776-qaaaa-cai
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 174 filtered out; finished in 37.32s
