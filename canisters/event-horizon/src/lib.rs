@@ -1,6 +1,6 @@
 //! Event Horizon backend.
 //!
-//! Production exposes six read-only queries and one authenticated poll wake.
+//! Production exposes six public queries, a controller diagnostic query, and an authenticated poll wake.
 //! Autonomous timers drive the ledger readers and ICP-to-cycles maintenance. The
 //! `debug_api` feature exists only for local/PocketIC validation and must not be present
 //! in the canonical production Wasm.
@@ -10,6 +10,7 @@ mod aliases;
 mod cadence;
 mod clients;
 mod config;
+mod diagnostics;
 mod funding;
 mod instance;
 mod latency;
@@ -217,7 +218,7 @@ fn inspect_message() {
     // the self-only poll supervisor, even when sent by an authorised worker.
     if matches!(
         ic_cdk::api::msg_method_name().as_str(),
-        scheduler::INTERNAL_POLL_METHOD | scheduler::INTERNAL_YIELD_METHOD
+        scheduler::INTERNAL_POLL_METHOD | scheduler::INTERNAL_YIELD_METHOD | "get_poll_diagnostics"
     ) {
         return;
     }
@@ -350,6 +351,11 @@ mod debug {
     #[ic_cdk::update]
     fn debug_set_abort_after_staged_admission(enabled: bool) {
         polling::debug_set_abort_after_staged_admission(enabled);
+    }
+
+    #[ic_cdk::query]
+    fn debug_last_poll_instructions() -> u64 {
+        scheduler::debug_last_poll_instructions()
     }
 
     #[ic_cdk::update]

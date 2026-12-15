@@ -1,0 +1,5 @@
+running 1 test
+test tests::poll_diagnostics_controller_and_replicated_access ... diagnostic query: populated_reply_bytes=17466 allowed=(true, 3601, 1082191, 16954) anonymous=(false, 3221, 3492, 0) non_controller=(false, 3599, 3874, 0)
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 174 filtered out; finished in 30.41s

@@ -1,0 +1,6 @@
+running 2 tests
+test tests::native_latency_generic_archive_retry_commits_measurements_once ... local settled funding costs (dry / one successful transfer): 17837920 / 24285784 cycles
+ok
+test tests::orphaned_durable_poll_generation_is_retired_without_an_external_wake ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 173 filtered out; finished in 110.93s

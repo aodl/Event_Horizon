@@ -1,0 +1,15 @@
+8830955a5a64a406338ae0c838e7b5c43cbe51fef7612c10be4e9c0132207167  review-artifacts/baseline-meter.wasm
+24c59e365cd819bb20477ff294a0f068b1daa9ff6e4aa33a2a4e5d99d13da375  review-artifacts/debug-meter.wasm
+
+running 1 test
+test tests::poll_diagnostics_paired_costs ... baseline case=empty polls=20 blocks=0 exact_instructions=30713222 nominal_instruction_cycles=Some(231348175) balance_debit=274408175 stable=134_283_264->134_283_264 wasm=1_310_720->1_310_720 sampled=(None, 0, 0)
+baseline case=small polls=1 blocks=8 exact_instructions=2254194 nominal_instruction_cycles=Some(12286847) balance_debit=15327847 stable=134_283_264->134_283_264 wasm=1_310_720->1_310_720 sampled=(None, 0, 0)
+baseline case=catch-up polls=1 blocks=1500 exact_instructions=101965104 nominal_instruction_cycles=Some(122036839) balance_debit=292026839 stable=134_283_264->134_283_264 wasm=1_310_720->1_507_328 sampled=(None, 0, 0)
+baseline case=archive polls=1 blocks=20 exact_instructions=4502308 nominal_instruction_cycles=Some(19535786) balance_debit=24546786 stable=134_283_264->134_283_264 wasm=1_507_328->1_507_328 sampled=(None, 0, 0)
+diagnostics case=empty polls=20 blocks=0 exact_instructions=30855236 nominal_instruction_cycles=Some(231529203) balance_debit=274589203 stable=134_283_264->134_283_264 wasm=1_310_720->1_310_720 sampled=(Some(1544777), 1162227, 0)
+diagnostics case=small polls=1 blocks=8 exact_instructions=2257726 nominal_instruction_cycles=Some(12292356) balance_debit=15333356 stable=134_283_264->134_283_264 wasm=1_310_720->1_310_720 sampled=(Some(2259174), 1875204, 0)
+diagnostics case=catch-up polls=1 blocks=1500 exact_instructions=101981715 nominal_instruction_cycles=Some(122055450) balance_debit=292045450 stable=134_283_264->134_283_264 wasm=1_310_720->1_507_328 sampled=(Some(101983163), 34513596, 0)
+diagnostics case=archive polls=1 blocks=20 exact_instructions=4511867 nominal_instruction_cycles=Some(19547345) balance_debit=24558345 stable=134_283_264->134_283_264 wasm=1_507_328->1_507_328 sampled=(Some(4513315), 2394427, 0)
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 174 filtered out; finished in 65.04s

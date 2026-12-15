@@ -81,6 +81,7 @@ def main() -> None:
             raise SystemExit("generic backend must not embed the canonical identity or Nano profile")
         expected = ["canister_query get_demo_result", "canister_query get_instance",
                     "canister_query get_latency_history", "canister_query get_latency_summary",
+                    "canister_query get_poll_diagnostics",
                     "canister_query get_pricing", "canister_query preview_subscription", "canister_update poke",
                     "canister_update <event horizon internal> supervised_poll",
                     "canister_update <event horizon internal> poll_yield"]
