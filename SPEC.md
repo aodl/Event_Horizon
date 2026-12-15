@@ -21,7 +21,7 @@ operating costs. Neither yield nor uninterrupted service is guaranteed.
 
 The Event Horizon backend:
 
-- has six production application queries for configuration, pricing, declaration preview and native timing evidence, and one authenticated wake update, `poke`, with no administrative interface;
+- has six public queries for configuration, pricing, declaration preview and native timing evidence, an authenticated wake update, `poke`, and a controller-only, non-replicated `get_poll_diagnostics` query over bounded transient reader evidence;
 - is intended to be observed in production while controlled, then made immutable by setting its controller list to empty;
 - uses native public canister status and public canister logs for operational observability;
 - is independently funded and operational after subscriptions have been admitted.

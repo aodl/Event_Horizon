@@ -5,7 +5,7 @@ use std::{
 
 use crate::{
     cadence::{next_mode, PollingMode},
-    config, funding, logging, polling, pricing, recovery, scratch, state,
+    config, diagnostics, funding, logging, polling, pricing, recovery, scratch, state,
 };
 
 pub const INTERNAL_POLL_METHOD: &str = "<event horizon internal> supervised_poll";
@@ -32,11 +32,13 @@ pub(crate) async fn yield_reader(generation: u64) -> Result<(), String> {
         return Err("reserve protection before poll continuation".into());
     }
     recovery::touch(generation);
+    diagnostics::continuation(generation, false);
     call.await
         .map_err(|error| format!("poll continuation: {error}"))?;
     if !recovery::active(generation) {
         return Err("stale reader generation".into());
     }
+    diagnostics::continuation(generation, true);
     Ok(())
 }
 
@@ -51,6 +53,8 @@ thread_local! {
     static POLL_TOKEN: Cell<u64> = const { Cell::new(0) };
     static FUNDING_RUNNING: Cell<bool> = const { Cell::new(false) };
     static PRICING_RUNNING: Cell<bool> = const { Cell::new(false) };
+    #[cfg(feature = "debug_api")]
+    static DEBUG_POLL_CONTEXT: Cell<u64> = const { Cell::new(0) };
     #[cfg(feature = "debug_api")]
     static DEBUG_POST_AWAIT_TRAPS: Cell<u8> = const { Cell::new(0) };
     #[cfg(feature = "debug_api")]
@@ -417,16 +421,16 @@ async fn supervised_poll(generation: u64) {
     if !recovery::active(generation) {
         ic_cdk::trap("stale internal poll generation");
     }
+    diagnostics::start(generation);
     polling::run_poll(generation).await;
     if recovery::active(generation) {
         recovery::complete(generation, !scratch::is_empty());
+        diagnostics::finish(generation, diagnostics::Outcome::Finished);
     }
 }
 
 async fn run_poll_timer() {
-    POLL_TIMER.with_borrow_mut(|slot| {
-        slot.take();
-    });
+    let due = POLL_TIMER.with_borrow_mut(|slot| slot.take().map(|(_, due)| due));
     // An earlier parent callback may have trapped after its child failed.
     // Its guard can release the heap lane while the durable generation remains
     // active. This timer must audit that generation, not start a contender.
@@ -503,6 +507,7 @@ async fn run_poll_timer() {
         guard.finish();
         return;
     }
+    diagnostics::dispatch(generation, due, now);
     let result = call.await;
     if !guard.owns() {
         return;
@@ -512,6 +517,7 @@ async fn run_poll_timer() {
         if DEBUG_TRAP_POLL_REJECTION.get() {
             ic_cdk::trap("debug trap in supervising poll rejection callback");
         }
+        diagnostics::finish(generation, diagnostics::Outcome::Interrupted);
         ic_cdk::println!("POLL_EXECUTION_INTERRUPTED {error}");
         if let Some((attempt, limit)) = recovery::interrupt(generation, ic_cdk::api::time()) {
             ic_cdk::println!(
@@ -548,6 +554,7 @@ fn audit_poll_supervisor() {
         }
         ic_cdk::println!("POLL_SUPERVISOR_STALLED generation={}", state.generation);
         let _ = recovery::interrupt(state.generation, now);
+        diagnostics::finish(state.generation, diagnostics::Outcome::Stalled);
     }
     if !POLL_RUNNING.get() && !state.active {
         // A timer callback can trap before replacing its own slot. Its heap
@@ -706,14 +713,24 @@ pub fn start() {
 
 #[cfg(feature = "debug_api")]
 pub async fn debug_poll_once() {
+    let start = ic_cdk::api::performance_counter(1);
     while !scratch::clear_batch(8) {}
     recovery::finish_cleaning();
     if let Some(generation) = recovery::begin(ic_cdk::api::time()) {
+        diagnostics::dispatch(generation, None, ic_cdk::api::time());
+        diagnostics::start(generation);
         polling::run_poll(generation).await;
         if recovery::active(generation) {
             recovery::complete(generation, !scratch::is_empty());
+            diagnostics::finish(generation, diagnostics::Outcome::Finished);
         }
     }
+    DEBUG_POLL_CONTEXT.set(ic_cdk::api::performance_counter(1).saturating_sub(start));
+}
+
+#[cfg(feature = "debug_api")]
+pub fn debug_last_poll_instructions() -> u64 {
+    DEBUG_POLL_CONTEXT.get()
 }
 
 #[cfg(feature = "debug_api")]

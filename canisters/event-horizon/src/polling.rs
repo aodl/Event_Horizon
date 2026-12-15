@@ -1,7 +1,7 @@
 use crate::{
     account::account_identifier_bytes,
     clients::{historian, icp_ledger, icrc3, subscriber},
-    config, logging,
+    config, diagnostics, logging,
     memo::{resolve_subscription_memo, SubscriptionDeclaration},
     pricing, recovery, state,
     subscription::{SubjectSubscription, Subscription, WatchTarget},
@@ -301,7 +301,55 @@ async fn read_legacy_page(
     ) {
         return Err("stale reader generation".into());
     }
-    icp_ledger::query_blocks(ledger, cursor, length).await
+    diagnostics::request(generation, diagnostic_reader(stream), cursor, length, false);
+    let reply = icp_ledger::query_blocks(ledger, cursor, length).await;
+    diagnostics::response(
+        generation,
+        false,
+        reply.as_ref().ok().map(|r| r.blocks.len() as u64),
+        reply.as_ref().ok().map(|r| r.chain_length),
+        reply
+            .as_ref()
+            .is_err_and(|e| config::is_reserve_protection(e)),
+    );
+    reply
+}
+
+async fn read_icrc_page(
+    generation: u64,
+    ledger: Principal,
+    cursor: u64,
+    length: u64,
+) -> Result<GetBlocksResult, String> {
+    diagnostics::request(
+        generation,
+        diagnostics::Reader::ObservedIcrc,
+        cursor,
+        length,
+        false,
+    );
+    let reply = icrc3::get_blocks(ledger, cursor, length).await;
+    diagnostics::response(
+        generation,
+        false,
+        reply.as_ref().ok().map(|r| r.blocks.len() as u64),
+        reply
+            .as_ref()
+            .ok()
+            .and_then(|r| u64::try_from(&r.log_length.0).ok()),
+        reply
+            .as_ref()
+            .is_err_and(|e| config::is_reserve_protection(e)),
+    );
+    reply
+}
+
+fn diagnostic_reader(stream: Stream) -> diagnostics::Reader {
+    match stream {
+        Stream::Shared => diagnostics::Reader::SharedIcp,
+        Stream::Admission => diagnostics::Reader::AdmissionIcp,
+        Stream::Observed => diagnostics::Reader::ObservedIcrc,
+    }
 }
 
 fn position(m: &state::Metadata, s: Stream) -> Option<(bool, u64)> {
@@ -367,6 +415,13 @@ impl CursorCommit {
                 return Err("stale reader generation".into());
             }
             commit(self.stream, true, self.processed);
+            diagnostics::cursor(
+                self.generation,
+                diagnostic_reader(self.stream),
+                self.committed,
+                self.processed,
+                false,
+            );
             self.committed = self.processed;
         }
         Ok(())
@@ -833,11 +888,26 @@ async fn icrc_prefix(
         }
         requested.end = end;
         let callback = callback.clone();
-        response = icrc3::archive_blocks(&callback, requested.start, end - requested.start)
-            .await
-            .map_err(|error| {
-                archive_failure(error, callback.canister_id, &callback.method, &requested)
-            })?;
+        diagnostics::request(
+            generation,
+            diagnostics::Reader::ObservedIcrc,
+            requested.start,
+            end - requested.start,
+            true,
+        );
+        let reply = icrc3::archive_blocks(&callback, requested.start, end - requested.start).await;
+        diagnostics::response(
+            generation,
+            true,
+            reply.as_ref().ok().map(|r| r.blocks.len() as u64),
+            None,
+            reply
+                .as_ref()
+                .is_err_and(|e| config::is_reserve_protection(e)),
+        );
+        response = reply.map_err(|error| {
+            archive_failure(error, callback.canister_id, &callback.method, &requested)
+        })?;
         // Archive log_length describes its local store. It cannot alter the root boundary.
         source = Some(callback);
         calls += 1;
@@ -902,6 +972,9 @@ struct CompletedScan {
 
 async fn scan_icrc(generation: u64, ledger: Principal) -> Result<CompletedScan, String> {
     let result = scan_icrc_pages(generation, ledger).await;
+    if result.is_err() {
+        diagnostics::reader_error(generation);
+    }
     recovery::commit_attempt(generation);
     result
 }
@@ -919,11 +992,12 @@ async fn scan_icrc_pages(generation: u64, ledger: Principal) -> Result<Completed
         ) {
             return Err("stale reader generation".into());
         }
-        let tip = u64nat(&icrc3::get_blocks(ledger, 0, 0).await?.log_length)?;
+        let tip = u64nat(&read_icrc_page(generation, ledger, 0, 0).await?.log_length)?;
         if !recovery::active(generation) {
             return Err("stale reader generation".into());
         }
         commit(Stream::Observed, true, tip);
+        diagnostics::cursor(generation, diagnostics::Reader::ObservedIcrc, 0, tip, true);
         recovery::commit_attempt(generation);
         return Ok(CompletedScan::default());
     }
@@ -938,7 +1012,7 @@ async fn scan_icrc_pages(generation: u64, ledger: Principal) -> Result<Completed
     ) {
         return Err("stale reader generation".into());
     }
-    let first = icrc3::get_blocks(ledger, at, first_length).await?;
+    let first = read_icrc_page(generation, ledger, at, first_length).await?;
     let boundary = u64nat(&first.log_length)?;
     let mut next = Some((first, first_length));
     let mut activity = false;
@@ -957,7 +1031,10 @@ async fn scan_icrc_pages(generation: u64, ledger: Principal) -> Result<Completed
                 ) {
                     return Err("stale reader generation".into());
                 }
-                (icrc3::get_blocks(ledger, at, length).await?, length)
+                (
+                    read_icrc_page(generation, ledger, at, length).await?,
+                    length,
+                )
             }
         };
         let start = at;
@@ -968,6 +1045,7 @@ async fn scan_icrc_pages(generation: u64, ledger: Principal) -> Result<Completed
             at..request_end(at, requested_length, boundary)?,
         )
         .await?;
+        diagnostics::page(generation);
         recovery::note_full_page(
             generation,
             recovery::Reader::ObservedIcrc,
@@ -998,6 +1076,7 @@ fn legacy_archived<'a>(
 
 async fn legacy_prefix(
     generation: u64,
+    stream: Stream,
     r: icp_ledger::QueryBlocksResponse,
     requested: &Range<u64>,
 ) -> Result<Vec<icp_ledger::Block>, String> {
@@ -1033,17 +1112,32 @@ async fn legacy_prefix(
     };
     let interval = requested.start..end;
     let length = end - interval.start;
-    let result = icp_ledger::archive_blocks(callback, interval.start, length)
-        .await
-        .and_then(|blocks| {
-            if blocks.is_empty() || blocks.len() as u64 > length {
-                return Err(format!(
-                    "invalid archive block count={} requested={length}",
-                    blocks.len()
-                ));
-            }
-            Ok(blocks)
-        });
+    diagnostics::request(
+        generation,
+        diagnostic_reader(stream),
+        interval.start,
+        length,
+        true,
+    );
+    let reply = icp_ledger::archive_blocks(callback, interval.start, length).await;
+    diagnostics::response(
+        generation,
+        true,
+        reply.as_ref().ok().map(|blocks| blocks.len() as u64),
+        None,
+        reply
+            .as_ref()
+            .is_err_and(|e| config::is_reserve_protection(e)),
+    );
+    let result = reply.and_then(|blocks| {
+        if blocks.is_empty() || blocks.len() as u64 > length {
+            return Err(format!(
+                "invalid archive block count={} requested={length}",
+                blocks.len()
+            ));
+        }
+        Ok(blocks)
+    });
     result.map_err(|error| {
         archive_failure(error, callback.0.principal, &callback.0.method, &interval)
     })
@@ -1058,7 +1152,7 @@ async fn legacy_page(
     boundary: u64,
     final_new_global: &mut Option<Principal>,
 ) -> Result<u64, String> {
-    let blocks = legacy_prefix(generation, r, &requested).await?;
+    let blocks = legacy_prefix(generation, s, r, &requested).await?;
     let original = position(&state::read_metadata(), s)
         .ok_or("shared cursor invariant violated")?
         .1;
@@ -1177,6 +1271,9 @@ async fn scan_legacy(generation: u64, s: Stream, decimals: u8) -> Result<Complet
     let result = scan_legacy_pages(generation, s, decimals).await;
     // A returned error is not an interrupted execution. Short replies, normal
     // rejects, invalid data and reserve protection leave the size alone.
+    if result.is_err() {
+        diagnostics::reader_error(generation);
+    }
     recovery::commit_attempt(generation);
     result
 }
@@ -1202,6 +1299,7 @@ async fn scan_legacy_pages(
             return Err("stale reader generation".into());
         }
         commit(s, true, tip);
+        diagnostics::cursor(generation, diagnostic_reader(s), 0, tip, true);
         recovery::commit_attempt(generation);
         return Ok(CompletedScan::default());
     }
@@ -1243,6 +1341,7 @@ async fn scan_legacy_pages(
             &mut final_new_global,
         )
         .await?;
+        diagnostics::page(generation);
         recovery::note_full_page(
             generation,
             match s {
@@ -1392,6 +1491,7 @@ pub async fn run_poll(generation: u64) {
     let profile = match crate::instance::ensure_observed_profile(generation).await {
         Ok(p) => p,
         Err(e) => {
+            diagnostics::reader_error(generation);
             match e {
                 crate::instance::ProfileError::StaleGeneration => return,
                 crate::instance::ProfileError::ReserveProtection => {}

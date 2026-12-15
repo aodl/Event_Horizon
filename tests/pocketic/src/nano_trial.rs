@@ -32,6 +32,8 @@ fn nano_trial_zero_cycles_autonomous_read_only_and_stopped_upgrade() -> Result<(
     }
 
     let trial_wasm = std::fs::read(std::env::var("EH_TEST_NANO_WASM")?)?;
+    let starting_wasm = std::env::var_os("EH_TEST_NANO_BASELINE_WASM")
+        .map(std::fs::read).transpose()?.unwrap_or_else(|| trial_wasm.clone());
     let standard_wasm = wasm(&EVENT_HORIZON_PROD_WASM, "event-horizon", None)?;
     let ledger_wasm = wasm(&LEDGER_WASM, "mock-icp-ledger", None)?;
     let historian_wasm = wasm(&HISTORIAN_WASM, "mock-historian", None)?;
@@ -85,7 +87,7 @@ fn nano_trial_zero_cycles_autonomous_read_only_and_stopped_upgrade() -> Result<(
         surplus_canister: None,
     });
     eprintln!("free CloudEngine backend {trial}, ordinary low-reserve backend {normal}");
-    pic.install_canister(trial, trial_wasm.clone(), init()?, None);
+    pic.install_canister(trial, starting_wasm, init()?, None);
     assert_eq!(pic.cycle_balance(trial), 0);
     pic.install_canister(normal, standard_wasm, init()?, None);
     let preview = || -> Result<bool> {
@@ -137,6 +139,10 @@ fn nano_trial_zero_cycles_autonomous_read_only_and_stopped_upgrade() -> Result<(
     })?;
     assert!(pic.update_call(trial, Principal::anonymous(), "poke", candid::encode_args(())?).is_err());
 
+    let original_demo = pic.query_call(trial, Principal::anonymous(), "get_demo_result", encode_one(index)?)
+        .map_err(|e| anyhow!("{e:?}"))?;
+    let original_config = pic.query_call(trial, Principal::anonymous(), "get_instance", candid::encode_args(())?)
+        .map_err(|e| anyhow!("{e:?}"))?;
     pic.stop_canister(trial, None).map_err(|e| anyhow!("{e:?}"))?;
     let later = append()?;
     pic.upgrade_canister(trial, trial_wasm, candid::encode_args(())?, None)
@@ -145,6 +151,18 @@ fn nano_trial_zero_cycles_autonomous_read_only_and_stopped_upgrade() -> Result<(
     wait_for_poke_test(&pic, "trial catches up after stopped upgrade", || {
         Ok(demo(later)?.is_some() && demo(index)?.is_some())
     })?;
+    assert_eq!(pic.query_call(trial, Principal::anonymous(), "get_demo_result", encode_one(index)?)
+        .map_err(|e| anyhow!("{e:?}"))?, original_demo);
+    assert_eq!(pic.query_call(trial, Principal::anonymous(), "get_instance", candid::encode_args(())?)
+        .map_err(|e| anyhow!("{e:?}"))?, original_config);
+    let controller = Principal::self_authenticating(b"nano trial diagnostics");
+    pic.set_controllers(trial, None, vec![Principal::anonymous(), controller]).map_err(|e| anyhow!("{e:?}"))?;
+    let bytes = pic.query_call(trial, controller, "get_poll_diagnostics", candid::encode_args(())?)
+        .map_err(|e| anyhow!("{e:?}"))?;
+    let diagnostics: DiagnosticSnapshot = decode_one(&bytes)?;
+    assert!(diagnostics.epoch_version.is_some());
+    assert!(diagnostics.probes.iter().any(|probe| probe.block == later));
+    assert!(!diagnostics.probes.iter().any(|probe| probe.block == index));
     pic.advance_time(Duration::from_secs(3_601));
     let after_maintenance = append()?;
     wait_for_poke_test(&pic, "trial survives independent hourly maintenance", || {

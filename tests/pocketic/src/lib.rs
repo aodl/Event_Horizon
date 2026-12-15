@@ -4881,6 +4881,13 @@ mod tests {
             (),
         )?;
         env.set_scheduler_liquid_cycles_override(Some(2_000_000_000_000))?;
+        let id = env.event_horizon;
+        let instructions_before = accounted_instructions(&env.pic, id);
+        let balance_before = env.pic.cycle_balance(id);
+        let status_before = env
+            .pic
+            .canister_status(id, None)
+            .map_err(|e| anyhow!("{e:?}"))?;
         update::<_, ()>(&env.pic, env.event_horizon, "debug_start_schedulers", ())?;
         for _ in 0..40 {
             env.pic.tick();
@@ -4902,6 +4909,17 @@ mod tests {
         }
         assert_eq!(env.state()?.observed_next_block, first + 1);
         assert_eq!(env.poke_counts()?[0], 128);
+        let instruction_cycles = accounted_instructions(&env.pic, id)
+            .zip(instructions_before)
+            .map(|(end, start)| end.saturating_sub(start));
+        let status_after = env
+            .pic
+            .canister_status(id, None)
+            .map_err(|e| anyhow!("{e:?}"))?;
+        println!("continuation_recovery nominal_instruction_cycles={instruction_cycles:?} balance_debit={} stable={}->{} wasm={}->{}",
+            balance_before.saturating_sub(env.pic.cycle_balance(id)),
+            status_before.memory_metrics.stable_memory_size, status_after.memory_metrics.stable_memory_size,
+            status_before.memory_metrics.wasm_memory_size, status_after.memory_metrics.wasm_memory_size);
         println!(
             "watcher_continuation_recovery={}",
             logs.lines()
@@ -9618,6 +9636,7 @@ mod tests {
     include!("cycle_optimisation.rs");
     include!("inbound_poke.rs");
     include!("adaptive_page.rs");
+    include!("poll_diagnostics.rs");
     include!("ledger_self_transfer.rs");
     #[cfg(feature = "nano_trial_test")]
     include!("nano_trial.rs");

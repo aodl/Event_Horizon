@@ -44,6 +44,16 @@ fn debug_last_caller() -> Option<Principal> {
     STATE.with_borrow(|state| state.last_caller)
 }
 
+// The target has this mock as a controller in the diagnostics test. A
+// canister-originated replicated call bypasses ingress inspection.
+#[ic_cdk::update]
+async fn debug_replicated_diagnostics(target: Principal) -> String {
+    match ic_cdk::call::Call::bounded_wait(target, "get_poll_diagnostics").await {
+        Ok(_) => "unexpected reply".to_string(),
+        Err(error) => error.to_string(),
+    }
+}
+
 ic_cdk::export_candid!();
 
 #[cfg(test)]

@@ -50,7 +50,38 @@ type LatencyHistoryDay = record {
 type DemoResult = record {
   block_index : nat64; block_timestamp_ns : nat64; processed_at_ns : nat64; observed_delay_ns : opt nat64;
 };
+type Reader = variant { SharedIcp; AdmissionIcp; ObservedIcrc };
+type Request = record {
+  reader : Reader; start : nat64; length : nat64; attempt_ns : nat64;
+  received_ns : opt nat64; returned_blocks : opt nat64; root_chain_length : opt nat64;
+  context_instructions : opt nat64; reserve_blocked : bool;
+};
+type Outcome = variant { Finished; ReaderError; Interrupted; Stalled };
+type Poll = record {
+  generation : nat64; due_ns : opt nat64; timer_ns : nat64; start_ns : opt nat64;
+  end_ns : opt nat64; outcome : opt Outcome; root_requests : nat64; archive_requests : nat64;
+  reserve_blocks : nat64; pages : nat64; committed_blocks : nat64;
+  observed_next : opt nat64; admission_next : opt nat64; continuations : nat64;
+  last_yield_ns : opt nat64; last_resume_ns : opt nat64;
+  context_instructions : opt nat64; max_sampled_message_instructions : nat64;
+};
+type Interruption = record { generation : nat64; at_ns : nat64; outcome : Outcome };
+type Activity = record {
+  poll : Poll; root : opt Request; archive : opt Request;
+  preceding_root : opt Request; preceding_interruption : opt Interruption;
+};
+type Probe = record {
+  block : nat64; ledger_inclusion_ns : nat64; submitted_ns : opt nat64;
+  committed_ns : nat64; commit_context_instructions : nat64; poll : Poll;
+  root : opt Request; preceding_root : opt Request; archive : opt Request;
+  preceding_interruption : opt Interruption;
+};
+type Snapshot = record {
+  epoch_version : opt nat64; canister_version : nat64; sampled_ns : nat64; active : opt Activity;
+  recent_polls : vec Activity; probes : vec Probe;
+};
 service : (InitArgs) -> {
+  get_poll_diagnostics : () -> (Snapshot) query;
   poke : () -> ();
   get_instance : () -> (InstanceInfo) query;
   get_pricing : () -> (Pricing) query;

@@ -53,6 +53,7 @@ service : {
   get_latency_summary : () -> (LatencySummary) query;
   get_latency_history : (nat64, nat16) -> (vec LatencyHistoryDay) query;
   get_demo_result : (nat64) -> (opt DemoResult) query;
+  get_poll_diagnostics : () -> (Snapshot) query;
   preview_subscription : (text) -> (variant { Ok : SubscriptionPreview; Err : text }) query;
   poke : () -> ();
 }

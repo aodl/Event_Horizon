@@ -396,6 +396,12 @@ pub(crate) fn commit_page(
                     if latency_ns >= DAY_NS {
                         unmeasured(&mut measurements, now, UnmeasuredReason::ObservationExpired);
                     } else {
+                        crate::diagnostics::probe(
+                            id,
+                            block.timestamp.timestamp_nanos,
+                            Some(pending.submitted_at_ns),
+                            now,
+                        );
                         measurements.pending = None;
                         measurements.latest_success_ns = Some(now);
                         measurements
@@ -425,6 +431,7 @@ pub(crate) fn commit_page(
             }
             let now = *timestamp_at_commit.get_or_insert_with(&commit_time);
             let timestamp = block.timestamp.timestamp_nanos;
+            crate::diagnostics::probe(id, timestamp, None, now);
             let recent = demos.get_or_insert_with(std::collections::VecDeque::new);
             recent.push_back(DemoResult {
                 block_index: id,
