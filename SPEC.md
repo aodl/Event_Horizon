@@ -679,6 +679,12 @@ entry threshold or in Reserve Protection. A possible in-flight fee debit is
 deducted conservatively before planning. Ordinary conversion and optional
 surplus splitting use the balance available after this adjustment.
 
+The opt-in Free Cloud Engine Nano profile uses the same hourly lane for
+measurement maintenance and eligible self-transfers at zero actual cycles.
+It retains the bootstrap, fee, ICP balance and pending-intent checks.
+It performs no CMC or surplus work and has no use for a discretionary funding
+float. The ordinary profile retains its cycle thresholds and funding policy.
+
 The funding lane persists the time, fee and attempted hour before the bounded
 call. The configured amount, memo and default-account identity are fixed.
 A success or duplicate response may annotate the pending intent with its block

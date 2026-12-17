@@ -24,7 +24,9 @@ struct DiagnosticActivity {
 #[derive(CandidType, Deserialize)]
 struct DiagnosticProbe {
     block: u64,
+    ledger_inclusion_ns: u64,
     submitted_ns: Option<u64>,
+    committed_ns: u64,
     poll: DiagnosticPoll,
     root: Option<DiagnosticRequest>,
     preceding_root: Option<DiagnosticRequest>,
