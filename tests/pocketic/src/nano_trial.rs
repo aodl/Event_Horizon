@@ -528,6 +528,10 @@ fn nano_trial_hourly_native_measurements_and_pending_upgrade() -> Result<()> {
     assert_eq!(summary()?.latest_attempt_ns, Some(pending));
     assert_eq!(summary()?.latest_success_ns, last_success);
     assert_eq!(summary()?.rolling.count, 2);
+    // Let startup maintenance arm its next hourly tick before moving time.
+    for _ in 0..30 {
+        pic.tick();
+    }
     next_maintenance();
     expect_skip(SkipReason::PendingMeasurement)?;
     assert_eq!(
