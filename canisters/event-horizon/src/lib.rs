@@ -127,7 +127,7 @@ fn validate_nano_trial(
         "Nano trial requires canonical ICP, no destinations and no wake callers"
     );
     ic_cdk::println!(
-        "NANO_TRIAL_PROFILE continuous=true funding=false admission=false wakes=false"
+        "NANO_TRIAL_PROFILE continuous=true funding=false admission=false wakes=false native_measurements=true"
     );
 }
 

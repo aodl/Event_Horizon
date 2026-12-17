@@ -186,6 +186,7 @@ pub struct DebugCapabilities {
 pub enum DebugLegacyBehavior {
     Normal,
     DropResponseAfterAccept,
+    DuplicateResponseAfterAccept,
     BadFee,
     InsufficientFunds,
     TooOld,
@@ -234,11 +235,13 @@ struct State {
     #[cfg(feature = "generic_icrc3")]
     icrc_duplicate_reply: Option<DebugIcrcDuplicateReply>,
     fee_e8s: u64,
+    fee_unavailable: bool,
     balances: Vec<Balance>,
     legacy_dedup: Vec<LegacyDedup>,
     legacy_behavior: DebugLegacyBehavior,
     surplus_legacy_behavior: DebugLegacyBehavior,
     accepted_legacy_transfers: u64,
+    legacy_transfer_calls: u64,
     #[cfg(feature = "generic_icrc3")]
     profile_available: bool,
     symbol: String,
@@ -273,11 +276,13 @@ impl Default for State {
             #[cfg(feature = "generic_icrc3")]
             icrc_duplicate_reply: None,
             fee_e8s: 10_000,
+            fee_unavailable: false,
             balances: vec![],
             legacy_dedup: vec![],
             legacy_behavior: DebugLegacyBehavior::Normal,
             surplus_legacy_behavior: DebugLegacyBehavior::Normal,
             accepted_legacy_transfers: 0,
+            legacy_transfer_calls: 0,
             #[cfg(feature = "generic_icrc3")]
             profile_available: true,
             symbol: "ICP".into(),
@@ -499,14 +504,21 @@ fn icrc1_balance_of(account: Account) -> Nat {
 }
 #[ic_cdk::query]
 fn icrc1_fee() -> Nat {
-    STATE.with(|s| Nat::from(s.borrow().fee_e8s))
+    STATE.with(|s| {
+        let state = s.borrow();
+        if state.fee_unavailable {
+            ic_cdk::trap("fee unavailable in fixture");
+        }
+        Nat::from(state.fee_e8s)
+    })
 }
 
 #[ic_cdk::update]
 async fn transfer(arg: LegacyTransferArg) -> LegacyTransferResult {
     let caller = ic_cdk::api::msg_caller();
-    let accepted: Result<(u64, bool), LegacyTransferError> = STATE.with(|s| {
+    let accepted: Result<(u64, DebugLegacyBehavior), LegacyTransferError> = STATE.with(|s| {
         let mut s = s.borrow_mut();
+        s.legacy_transfer_calls += 1;
         if let Some(found) = s
             .legacy_dedup
             .iter()
@@ -540,7 +552,9 @@ async fn transfer(arg: LegacyTransferArg) -> LegacyTransferResult {
             DebugLegacyBehavior::CreatedInFuture => {
                 return Err(LegacyTransferError::TxCreatedInFuture)
             }
-            DebugLegacyBehavior::Normal | DebugLegacyBehavior::DropResponseAfterAccept => {}
+            DebugLegacyBehavior::Normal
+            | DebugLegacyBehavior::DropResponseAfterAccept
+            | DebugLegacyBehavior::DuplicateResponseAfterAccept => {}
         }
         if arg.fee.e8s != s.fee_e8s {
             return Err(LegacyTransferError::BadFee {
@@ -601,13 +615,15 @@ async fn transfer(arg: LegacyTransferArg) -> LegacyTransferResult {
             block,
         });
         s.accepted_legacy_transfers += 1;
-        Ok((
-            block,
-            behavior == DebugLegacyBehavior::DropResponseAfterAccept,
-        ))
+        Ok((block, behavior))
     });
-    let (block, lose_response) = accepted?;
-    if lose_response {
+    let (block, behavior) = accepted?;
+    if behavior == DebugLegacyBehavior::DuplicateResponseAfterAccept {
+        return Err(LegacyTransferError::TxDuplicate {
+            duplicate_of: block,
+        });
+    }
+    if behavior == DebugLegacyBehavior::DropResponseAfterAccept {
         // Crossing an await commits the accepted transfer before the subsequent trap,
         // faithfully modelling an accepted ledger transfer whose response is lost.
         Call::unbounded_wait(ic_cdk::api::canister_self(), "debug_noop")
@@ -1356,6 +1372,20 @@ fn debug_set_query_blocks_reject_starts(values: Vec<u64>) {
 #[ic_cdk::update]
 fn debug_set_balance(arg: DebugSetBalance) {
     STATE.with(|s| set_balance(&mut s.borrow_mut(), arg.account, arg.e8s));
+}
+#[ic_cdk::update]
+fn debug_set_fee(fee: Option<u64>) {
+    STATE.with(|s| {
+        let mut state = s.borrow_mut();
+        state.fee_unavailable = fee.is_none();
+        if let Some(fee) = fee {
+            state.fee_e8s = fee;
+        }
+    });
+}
+#[ic_cdk::query]
+fn debug_legacy_transfer_calls() -> u64 {
+    STATE.with(|s| s.borrow().legacy_transfer_calls)
 }
 #[ic_cdk::update]
 fn debug_set_legacy_behavior(value: DebugLegacyBehavior) {

@@ -288,8 +288,9 @@ async fn available_after_measurement(
     let balance = balance.saturating_sub(held);
     latency::note_fee(now, fee);
     let float = latency::fee_float(fee);
-    let skip = if liquid_cycles() < config::ECONOMY_ENTER
-        || metadata.polling_mode == crate::PollingMode::ReserveProtection
+    let skip = if !config::NANO_TRIAL
+        && (liquid_cycles() < config::ECONOMY_ENTER
+            || metadata.polling_mode == crate::PollingMode::ReserveProtection)
     {
         Some(SkipReason::InsufficientCycles)
     } else if !metadata.admission_bootstrapped {
@@ -327,7 +328,8 @@ async fn available_after_measurement(
         latency::record_reply(pending, reply, ic_cdk::api::time());
     }
     // The discretionary float is released if the call crossed the cycles floor.
-    if liquid_cycles() < config::ECONOMY_ENTER
+    if config::NANO_TRIAL
+        || liquid_cycles() < config::ECONOMY_ENTER
         || state::read_metadata().polling_mode == crate::PollingMode::ReserveProtection
     {
         balance
@@ -336,12 +338,45 @@ async fn available_after_measurement(
     }
 }
 
+async fn measure_available_icp(ledger: candid::Principal) -> Option<(u64, u64)> {
+    let prior_fee_hold = latency::pending_fee_hold();
+    let balance = match icp_ledger::icrc1_balance_of(
+        ledger,
+        icp_ledger::Account {
+            owner: ic_cdk::api::canister_self(),
+            subaccount: None,
+        },
+    )
+    .await
+    {
+        Ok(value) => value,
+        Err(_) => {
+            latency::note_skip(ic_cdk::api::time(), latency::SkipReason::BalanceUnavailable);
+            return None;
+        }
+    };
+    let fee = match icp_ledger::icrc1_fee(ledger).await {
+        Ok(value) => value,
+        Err(_) => {
+            latency::note_skip(ic_cdk::api::time(), latency::SkipReason::FeeUnavailable);
+            return None;
+        }
+    };
+    Some((
+        available_after_measurement(balance, fee, prior_fee_hold, ledger).await,
+        fee,
+    ))
+}
+
 pub async fn run_funding_maintenance() -> bool {
-    // Preserve the independent scheduler audit without moving ICP.
+    let runtime = config::runtime();
     if config::NANO_TRIAL {
+        // The Free profile uses the measurement lane only. It never plans or
+        // resumes ordinary funding, including any retained funding intent.
+        latency::maintain(ic_cdk::api::time());
+        let _ = measure_available_icp(runtime.icp_ledger).await;
         return false;
     }
-    let runtime = config::runtime();
     let liquid_cycles = liquid_cycles();
     let policy = surplus::observe(
         state::read_surplus_policy(),
@@ -358,32 +393,9 @@ pub async fn run_funding_maintenance() -> bool {
         return continue_funding_state(current).await.unwrap_or(false);
     }
 
-    let prior_fee_hold = latency::pending_fee_hold();
-    let self_id = ic_cdk::api::canister_self();
-    let balance = match icp_ledger::icrc1_balance_of(
-        runtime.icp_ledger,
-        icp_ledger::Account {
-            owner: self_id,
-            subaccount: None,
-        },
-    )
-    .await
-    {
-        Ok(value) => value,
-        Err(_) => {
-            latency::note_skip(ic_cdk::api::time(), latency::SkipReason::BalanceUnavailable);
-            return false;
-        }
+    let Some((balance, fee)) = measure_available_icp(runtime.icp_ledger).await else {
+        return false;
     };
-    let fee = match icp_ledger::icrc1_fee(runtime.icp_ledger).await {
-        Ok(value) => value,
-        Err(_) => {
-            latency::note_skip(ic_cdk::api::time(), latency::SkipReason::FeeUnavailable);
-            return false;
-        }
-    };
-    let balance =
-        available_after_measurement(balance, fee, prior_fee_hold, runtime.icp_ledger).await;
     let effective_percent =
         surplus::effective_percent(&policy, runtime.surplus_canister.is_some(), liquid_cycles);
     let Some(plan) = plan_funding(balance, fee, effective_percent) else {

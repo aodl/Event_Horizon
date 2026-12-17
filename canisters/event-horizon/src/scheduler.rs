@@ -704,8 +704,8 @@ pub fn start() {
         schedule_poll(Duration::ZERO);
     }
     schedule_funding(Duration::ZERO);
-    // The funding timer still audits a lost poll timer every hour, even
-    // while funding work and the daily pricing lane are disabled on Nano.
+    // On Nano the hourly lane audits the poll timer and runs measurements.
+    // Ordinary funding and the daily pricing lane remain disabled there.
     if !config::NANO_TRIAL {
         schedule_pricing(Duration::ZERO);
     }
